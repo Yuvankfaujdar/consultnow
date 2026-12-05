@@ -94,6 +94,15 @@ For Google, also add `http://localhost:3000/api/google/callback` as a redirect U
 - Every database table has row-level security on with no public policies. The browser never queries the database directly; all reads and writes go through the server, which checks who is asking first. Commission, payout and patient data are never exposed to the public API.
 - Payments are confirmed only after checking Razorpay's signature **and** fetching the payment from Razorpay to compare the order and amount. The webhook is signature-checked and de-duplicated.
 - Clinical notes are kept out of emails and calendar invites.
+- The booking endpoint is rate-limited per IP and per email, and one contact can hold at most two unpaid slots per doctor. If bots become a problem, add a captcha such as Cloudflare Turnstile.
+- Every money step (confirming a payment, transferring the doctor's share, releasing it, refunding) claims the booking row atomically, so the browser callback, the webhook and the daily job can never act twice. Before retrying, they check Razorpay for a transfer or refund that already went through.
+- The daily job also reconciles: if a patient paid but both the browser callback and the webhook were missed, it finds the payment on the Razorpay order and confirms or refunds the booking.
+
+## Cancellations
+
+- **Doctor cancels:** the patient is always fully refunded, and the doctor's held share is pulled back.
+- **Admin cancels:** the admin chooses whether to refund. Cancelling *without* a refund (for example, the patient didn't show up) keeps the doctor's share, which is released as normal.
+- A payment that arrives for a booking that was already cancelled, or for a slot someone else took after the 15-minute hold expired, is refunded automatically.
 
 ## Known limits / next steps
 

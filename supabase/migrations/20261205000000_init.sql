@@ -101,7 +101,7 @@ create table public.patients (
   gender      text check (gender in ('female', 'male', 'other', 'undisclosed')),
   created_at  timestamptz not null default now()
 );
-create index on public.patients (doctor_id, lower(email));
+create index on public.patients (doctor_id, email);  -- email stored lower-case
 
 -- ---------------------------------------------------------------------------
 -- Bookings
@@ -111,6 +111,10 @@ create table public.bookings (
   access_token          text not null unique default replace(gen_random_uuid()::text, '-', ''),
   doctor_id             uuid not null references public.doctors(id),
   patient_id            uuid not null references public.patients(id),
+  -- Contact details as entered for this booking (the public form never edits patient records).
+  patient_name          text not null,
+  patient_email         text not null,
+  patient_phone         text not null,
   consultation_type_id  uuid not null references public.consultation_types(id),
   type_name             text not null,                 -- snapshot
   pricing_mode          text not null check (pricing_mode in ('slot', 'per_minute')),
@@ -132,7 +136,7 @@ create table public.bookings (
   payout_status         text not null default 'none'
                         check (payout_status in ('none', 'processing', 'on_hold', 'released', 'reversed', 'failed', 'manual')),
   razorpay_transfer_id  text,
-  refund_status         text not null default 'none' check (refund_status in ('none', 'refunded', 'failed')),
+  refund_status         text not null default 'none' check (refund_status in ('none', 'processing', 'refunded', 'failed')),
   razorpay_refund_id    text,
   google_event_id       text,
   meet_link             text,
@@ -152,6 +156,7 @@ create table public.bookings (
 );
 create index on public.bookings (doctor_id, starts_at);
 create index on public.bookings (status, hold_expires_at);
+create index on public.bookings (doctor_id, status, patient_email);
 
 -- ---------------------------------------------------------------------------
 -- Logins: links Supabase auth users to doctors. Admins are set via ADMIN_EMAILS env.
@@ -207,3 +212,41 @@ alter table public.bookings           enable row level security;
 alter table public.doctor_users       enable row level security;
 alter table public.payment_events     enable row level security;
 alter table public.app_settings       enable row level security;
+
+-- ---------------------------------------------------------------------------
+-- Rate limiting for the public booking endpoint (fixed window, atomic)
+-- ---------------------------------------------------------------------------
+create table public.rate_limits (
+  key           text primary key,
+  window_start  timestamptz not null,
+  hits          int not null
+);
+alter table public.rate_limits enable row level security;
+
+create or replace function public.hit_rate_limit(p_key text, p_max int, p_window_seconds int)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_hits int;
+begin
+  insert into public.rate_limits as r (key, window_start, hits)
+  values (p_key, now(), 1)
+  on conflict (key) do update set
+    hits = case when r.window_start < now() - make_interval(secs => p_window_seconds) then 1 else r.hits + 1 end,
+    window_start = case when r.window_start < now() - make_interval(secs => p_window_seconds) then now() else r.window_start end
+  returning hits into v_hits;
+  return v_hits <= p_max;
+end $$;
+
+revoke execute on function public.hit_rate_limit(text, int, int) from public;
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'service_role') then
+    grant execute on function public.hit_rate_limit(text, int, int) to service_role;
+  end if;
+  if exists (select 1 from pg_roles where rolname = 'anon') then
+    revoke execute on function public.hit_rate_limit(text, int, int) from anon, authenticated;
+  end if;
+end $$;

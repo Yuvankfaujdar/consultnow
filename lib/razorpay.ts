@@ -22,7 +22,14 @@ async function rzp<T>(method: string, path: string, body?: unknown): Promise<T> 
 
 export type RzpOrder = { id: string; amount: number; currency: string; status: string };
 export type RzpPayment = { id: string; order_id: string; amount: number; status: string; email?: string };
-export type RzpTransfer = { id: string; on_hold: boolean; amount: number; recipient: string };
+export type RzpTransfer = {
+  id: string;
+  on_hold: boolean;
+  amount: number;
+  recipient: string;
+  amount_reversed?: number;
+  notes?: Record<string, string> | unknown[];
+};
 
 export function createOrder(amountPaise: number, receipt: string, notes: Record<string, string>) {
   return rzp<RzpOrder>("POST", "/orders", { amount: amountPaise, currency: "INR", receipt, notes });
@@ -30,6 +37,18 @@ export function createOrder(amountPaise: number, receipt: string, notes: Record<
 
 export function fetchPayment(paymentId: string) {
   return rzp<RzpPayment>("GET", `/payments/${paymentId}`);
+}
+
+/** Payments made against an order (used to recover payments whose confirmation was missed). */
+export async function listOrderPayments(orderId: string) {
+  const res = await rzp<{ items: RzpPayment[] }>("GET", `/orders/${orderId}/payments`);
+  return res.items ?? [];
+}
+
+/** Transfers already made from a payment (used to avoid creating a second one). */
+export async function listPaymentTransfers(paymentId: string) {
+  const res = await rzp<{ items: RzpTransfer[] }>("GET", `/payments/${paymentId}/transfers`);
+  return res.items ?? [];
 }
 
 /**

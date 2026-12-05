@@ -42,6 +42,9 @@ export type Booking = {
   access_token: string;
   doctor_id: string;
   patient_id: string;
+  patient_name: string;
+  patient_email: string;
+  patient_phone: string;
   consultation_type_id: string;
   type_name: string;
   pricing_mode: "slot" | "per_minute";
@@ -61,7 +64,7 @@ export type Booking = {
   paid_at: string | null;
   payout_status: PayoutStatus;
   razorpay_transfer_id: string | null;
-  refund_status: "none" | "refunded" | "failed";
+  refund_status: "none" | "processing" | "refunded" | "failed";
   razorpay_refund_id: string | null;
   google_event_id: string | null;
   meet_link: string | null;

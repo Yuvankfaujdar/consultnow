@@ -282,12 +282,17 @@ export async function completeBooking(_: ActionResult, fd: FormData): Promise<Ac
 
 export async function cancelBookingAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
   return run(async () => {
-    const { b } = await loadBookingFor(fd);
+    const { b, viewer } = await loadBookingFor(fd);
     const reason = s(fd, "reason");
     if (!reason) throw new Error("Add a short reason; the patient will see it");
-    await booking.cancelBooking(b.id, reason, fd.get("refund") === "on");
-    revalidateBooking(b.id);
-    return fd.get("refund") === "on" && b.razorpay_payment_id ? "Cancelled and refunded" : "Cancelled";
+    // Doctors always refund. Only the admin can cancel without a refund (e.g. patient no-show).
+    const refund = viewer.kind === "doctor" ? true : fd.get("refund") === "on";
+    try {
+      await booking.cancelBooking(b.id, reason, refund);
+    } finally {
+      revalidateBooking(b.id);
+    }
+    return refund && b.razorpay_payment_id ? "Cancelled and refunded" : "Cancelled";
   });
 }
 
@@ -304,7 +309,12 @@ export async function retrySetupAction(_: ActionResult, fd: FormData): Promise<A
   return run(async () => {
     await requireAdmin();
     const id = s(fd, "booking_id");
-    const b = must(await db().from("bookings").select("razorpay_payment_id").eq("id", id).single());
+    const b = must(await db().from("bookings").select("razorpay_payment_id, refund_status").eq("id", id).single());
+    if (b.refund_status === "failed") {
+      await booking.refundBooking(id);
+      revalidateBooking(id);
+      return "Refund done";
+    }
     if (b.razorpay_payment_id) await booking.runPostPaymentSteps(id);
     else await booking.ensureMeeting(id);
     revalidateBooking(id);

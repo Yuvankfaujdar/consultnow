@@ -14,7 +14,7 @@ export default async function AdminHome() {
   const [upcoming, month, doctors, google] = await Promise.all([
     db()
       .from("bookings")
-      .select("*, patients(full_name, phone), doctors(full_name, timezone)")
+      .select("*, doctors(full_name, timezone)")
       .eq("status", "confirmed")
       .gte("ends_at", now.toISOString())
       .order("starts_at")

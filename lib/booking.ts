@@ -11,10 +11,21 @@ import * as gcal from "@/lib/google";
 import type { Booking, Doctor, Patient } from "@/lib/types";
 
 const HOLD_MINUTES = 15;
+/** A "processing"/"creating" claim older than this is treated as abandoned (crash) and retried. */
+const STALE_CLAIM_MS = 10 * 60_000;
+const MAX_LIVE_HOLDS_PER_CONTACT = 2;
+
+/**
+ * An expected outcome the patient or admin should see (slot taken, booking cancelled…).
+ * Webhooks acknowledge these instead of asking Razorpay to retry.
+ */
+export class BusinessError extends Error {}
 
 export function bookingUrl(b: Pick<Booking, "access_token">) {
   return `${env.appUrl()}/b/${b.access_token}`;
 }
+
+const staleIso = () => new Date(Date.now() - STALE_CLAIM_MS).toISOString();
 
 // ---------------------------------------------------------------------------
 // Availability
@@ -62,8 +73,8 @@ export async function loadDoctorAndType(doctorId: string, typeId: string) {
   const type = must(
     await db().from("consultation_types").select("*").eq("id", typeId).eq("doctor_id", doctorId).maybeSingle(),
   ) as ConsultationType | null;
-  if (!doctor || !doctor.is_active) throw new Error("This doctor is not taking bookings right now");
-  if (!type || !type.is_active) throw new Error("This consultation type is not available");
+  if (!doctor || !doctor.is_active) throw new BusinessError("This doctor is not taking bookings right now");
+  if (!type || !type.is_active) throw new BusinessError("This consultation type is not available");
   return { doctor, type };
 }
 
@@ -100,7 +111,7 @@ export const bookingInput = z.object({
   minutes: z.number().int().positive().optional(),
   patient: z.object({
     fullName: z.string().trim().min(2, "Enter the patient's full name").max(120),
-    email: z.string().trim().email("Enter a valid email"),
+    email: z.string().trim().toLowerCase().email("Enter a valid email"),
     phone: z.string().trim().regex(/^\+?[0-9 \-]{8,16}$/, "Enter a valid phone number"),
     age: z.number().int().min(0).max(130).optional(),
     gender: z.enum(["female", "male", "other", "undisclosed"]).optional(),
@@ -110,49 +121,59 @@ export const bookingInput = z.object({
 });
 export type BookingInput = z.infer<typeof bookingInput>;
 
-const likeExact = (v: string) => v.replace(/[\\%_]/g, (c) => `\\${c}`);
+const normName = (x: string) => x.trim().replace(/\s+/g, " ").toLowerCase();
+const normPhone = (x: string) => x.replace(/[^0-9+]/g, "");
 
+/**
+ * Links the booking to a patient record for the doctor's history. Matches exactly on
+ * email + name. Public input never modifies an existing record; the contact details
+ * typed for this booking are stored on the booking itself.
+ */
 async function findOrCreatePatient(doctorId: string, p: BookingInput["patient"]): Promise<Patient> {
-  const existing = must(
-    await db()
-      .from("patients")
-      .select("*")
-      .eq("doctor_id", doctorId)
-      .ilike("email", likeExact(p.email))
-      .ilike("full_name", likeExact(p.fullName))
-      .limit(1),
+  const sameEmail = must(
+    await db().from("patients").select("*").eq("doctor_id", doctorId).eq("email", p.email).limit(50),
   ) as Patient[];
-  if (existing[0]) {
-    const updated = must(
-      await db()
-        .from("patients")
-        .update({ phone: p.phone, age: p.age ?? existing[0].age, gender: p.gender ?? existing[0].gender })
-        .eq("id", existing[0].id)
-        .select("*")
-        .single(),
-    );
-    return updated as Patient;
-  }
+  const match = sameEmail.find((x) => normName(x.full_name) === normName(p.fullName));
+  if (match) return match;
   return must(
     await db()
       .from("patients")
-      .insert({ doctor_id: doctorId, full_name: p.fullName, email: p.email.toLowerCase(), phone: p.phone, age: p.age ?? null, gender: p.gender ?? null })
+      .insert({ doctor_id: doctorId, full_name: p.fullName, email: p.email, phone: normPhone(p.phone), age: p.age ?? null, gender: p.gender ?? null })
       .select("*")
       .single(),
   ) as Patient;
 }
 
-export async function createBooking(raw: unknown) {
+async function rateLimit(key: string, max: number, windowSeconds: number) {
+  const { data, error } = await db().rpc("hit_rate_limit", { p_key: key, p_max: max, p_window_seconds: windowSeconds });
+  if (error) throw new Error(error.message);
+  if (data === false) throw new BusinessError("Too many booking attempts. Please wait a while and try again.");
+}
+
+export async function createBooking(raw: unknown, meta: { ip: string }) {
   const input = bookingInput.parse(raw);
+  const phone = normPhone(input.patient.phone);
+  await rateLimit(`book:ip:${meta.ip}`, 20, 3600);
+  await rateLimit(`book:contact:${input.patient.email}`, 8, 3600);
+
   const { doctor, type } = await loadDoctorAndType(input.doctorId, input.typeId);
   const { minutes, amountPaise } = quote(type, input.minutes);
 
+  await expireStaleHolds(doctor.id);
+  const [byEmail, byPhone] = await Promise.all([
+    db().from("bookings").select("id").eq("doctor_id", doctor.id).eq("status", "pending_payment").eq("patient_email", input.patient.email),
+    db().from("bookings").select("id").eq("doctor_id", doctor.id).eq("status", "pending_payment").eq("patient_phone", phone),
+  ]);
+  const liveHolds = new Set([...must(byEmail), ...must(byPhone)].map((r) => r.id));
+  if (liveHolds.size >= MAX_LIVE_HOLDS_PER_CONTACT) {
+    throw new BusinessError("You already have a booking waiting for payment. Complete it, or wait 15 minutes and try again.");
+  }
+
   const startsAt = new Date(input.startsAt);
   const date = formatInTimeZone(startsAt, doctor.timezone, "yyyy-MM-dd");
-  await expireStaleHolds(doctor.id);
   const slots = await availableSlots(doctor, type, date, minutes);
   if (!slots.some((s) => s.getTime() === startsAt.getTime())) {
-    throw new Error("That time is no longer available. Please pick another slot.");
+    throw new BusinessError("That time is no longer available. Please pick another slot.");
   }
 
   const patient = await findOrCreatePatient(doctor.id, input.patient);
@@ -166,6 +187,9 @@ export async function createBooking(raw: unknown) {
     .insert({
       doctor_id: doctor.id,
       patient_id: patient.id,
+      patient_name: input.patient.fullName,
+      patient_email: input.patient.email,
+      patient_phone: phone,
       consultation_type_id: type.id,
       type_name: type.name,
       pricing_mode: type.pricing_mode,
@@ -185,7 +209,7 @@ export async function createBooking(raw: unknown) {
     .single();
   if (ins.error) {
     if (ins.error.message.includes("no_double_booking")) {
-      throw new Error("Someone just booked that time. Please pick another slot.");
+      throw new BusinessError("Someone just booked that time. Please pick another slot.");
     }
     throw new Error(ins.error.message);
   }
@@ -200,7 +224,7 @@ export async function createBooking(raw: unknown) {
     const order = await rzp.createOrder(amountPaise, booking.id, {
       booking_id: booking.id,
       doctor: doctor.full_name.slice(0, 200),
-      patient: patient.full_name.slice(0, 200),
+      patient: input.patient.fullName.slice(0, 200),
     });
     must(await db().from("bookings").update({ razorpay_order_id: order.id }).eq("id", booking.id));
     return {
@@ -212,41 +236,33 @@ export async function createBooking(raw: unknown) {
         amount: amountPaise,
         name: env.platformName(),
         description: `${type.name} with ${doctor.full_name}`,
-        prefill: { name: patient.full_name, email: patient.email, contact: patient.phone },
+        prefill: { name: input.patient.fullName, email: input.patient.email, contact: phone },
       },
     };
   } catch (e) {
-    must(await db().from("bookings").update({ status: "expired" }).eq("id", booking.id));
+    must(await db().from("bookings").update({ status: "expired" }).eq("id", booking.id).eq("status", "pending_payment"));
     throw e;
   }
 }
 
 // ---------------------------------------------------------------------------
-// Payment confirmation (called by the checkout callback AND the webhook; idempotent)
+// Payment confirmation (browser callback, webhook and daily reconciliation; idempotent)
 // ---------------------------------------------------------------------------
+
+async function loadBooking(bookingId: string) {
+  return must(await db().from("bookings").select("*").eq("id", bookingId).single()) as Booking;
+}
 
 export async function confirmPaymentForOrder(orderId: string, paymentId: string) {
   const booking = must(
     await db().from("bookings").select("*").eq("razorpay_order_id", orderId).maybeSingle(),
   ) as Booking | null;
-  if (!booking) throw new Error("Booking not found for this payment");
+  if (!booking) throw new BusinessError("Booking not found for this payment");
 
   const payment = await rzp.fetchPayment(paymentId);
-  if (payment.order_id !== orderId) throw new Error("Payment does not belong to this order");
-  if (payment.amount !== booking.amount_paise) throw new Error("Payment amount does not match");
-  if (!["captured", "authorized"].includes(payment.status)) throw new Error(`Payment is ${payment.status}`);
-
-  // Paid for a booking that was already cancelled (e.g. by the admin while checkout was open): refund it.
-  if (booking.status === "cancelled" && !booking.razorpay_payment_id) {
-    const refund = await rzp.refundPayment(paymentId, { booking_id: booking.id, reason: "booking_cancelled" }).catch(() => null);
-    must(
-      await db()
-        .from("bookings")
-        .update({ razorpay_payment_id: paymentId, refund_status: refund ? "refunded" : "failed", razorpay_refund_id: refund?.id ?? null })
-        .eq("id", booking.id),
-    );
-    throw new Error("This booking was cancelled. Your payment will be refunded.");
-  }
+  if (payment.order_id !== orderId) throw new BusinessError("Payment does not belong to this order");
+  if (payment.amount !== booking.amount_paise) throw new BusinessError("Payment amount does not match");
+  if (!["captured", "authorized"].includes(payment.status)) throw new BusinessError(`Payment is ${payment.status}`);
 
   await confirmBooking(booking.id, paymentId);
   if (payment.status === "captured") await runPostPaymentSteps(booking.id);
@@ -265,29 +281,37 @@ async function confirmBooking(bookingId: string, paymentId: string | null) {
     })
     .eq("id", bookingId)
     .in("status", ["pending_payment", "expired"])
+    .is("razorpay_payment_id", null)
     .select("id");
 
   if (res.error?.message.includes("no_double_booking")) {
-    // Paid after the hold ran out and someone else took the slot meanwhile: refund in full.
+    // Paid after the hold ran out and someone else took the slot meanwhile.
     if (paymentId) {
-      const refund = await rzp.refundPayment(paymentId, { booking_id: bookingId, reason: "slot_taken" }).catch(() => null);
       must(
         await db()
           .from("bookings")
-          .update({
-            status: "cancelled",
-            razorpay_payment_id: paymentId,
-            cancel_reason: "Payment arrived after the slot was taken. Refunded automatically.",
-            refund_status: refund ? "refunded" : "failed",
-            razorpay_refund_id: refund?.id ?? null,
-          })
-          .eq("id", bookingId),
+          .update({ status: "cancelled", razorpay_payment_id: paymentId, cancel_reason: "Payment arrived after the slot was taken. Refunded automatically." })
+          .eq("id", bookingId)
+          .is("razorpay_payment_id", null),
       );
+      await refundBooking(bookingId);
     }
-    throw new Error("This slot was taken while payment was in progress. Your payment will be refunded.");
+    throw new BusinessError("This slot was taken while payment was in progress. Your payment will be refunded.");
   }
   if (res.error) throw new Error(res.error.message);
 
+  if (!res.data?.length && paymentId) {
+    // Not updated: already confirmed (fine), or cancelled while the patient was paying.
+    const b = await loadBooking(bookingId);
+    if (b.status === "cancelled" && (b.razorpay_payment_id === null || b.razorpay_payment_id === paymentId)) {
+      if (!b.razorpay_payment_id) {
+        must(await db().from("bookings").update({ razorpay_payment_id: paymentId }).eq("id", bookingId).is("razorpay_payment_id", null));
+      }
+      await refundBooking(bookingId);
+      throw new BusinessError("This booking was cancelled. Your payment will be refunded.");
+    }
+    return;
+  }
   if (!paymentId) await ensureMeeting(bookingId);
 }
 
@@ -297,49 +321,50 @@ export async function runPostPaymentSteps(bookingId: string) {
 }
 
 async function loadFull(bookingId: string) {
-  const b = must(await db().from("bookings").select("*").eq("id", bookingId).single()) as Booking;
+  const b = await loadBooking(bookingId);
   const doctor = must(await db().from("doctors").select("*").eq("id", b.doctor_id).single()) as Doctor;
-  const patient = must(await db().from("patients").select("*").eq("id", b.patient_id).single()) as Patient;
-  return { b, doctor, patient };
+  return { b, doctor };
 }
 
-/** Creates the calendar event + Meet link once. Safe to call repeatedly. */
+/** Creates the calendar event + Meet link once. Safe to call repeatedly or concurrently. */
 export async function ensureMeeting(bookingId: string) {
   const claim = must(
     await db()
       .from("bookings")
       .update({ google_event_id: "creating" })
       .eq("id", bookingId)
-      .is("google_event_id", null)
-      .in("status", ["confirmed"])
+      .eq("status", "confirmed")
+      .or(`google_event_id.is.null,and(google_event_id.eq.creating,updated_at.lt.${staleIso()})`)
       .select("id"),
   );
   if (!claim.length) return;
-  const { b, doctor, patient } = await loadFull(bookingId);
+  const { b, doctor } = await loadFull(bookingId);
   try {
     if (!doctor.google_calendar_id) throw new Error("Doctor has no Google calendar yet");
-    const ev = await gcal.createConsultEvent({
-      calendarId: doctor.google_calendar_id,
-      bookingId: b.id,
-      startsAt: b.starts_at,
-      endsAt: b.ends_at,
-      timezone: doctor.timezone,
-      doctor,
-      patient,
-      typeName: b.type_name,
-      statusUrl: bookingUrl(b),
-    });
+    const ev =
+      (await gcal.findConsultEvent(doctor.google_calendar_id, b.id)) ??
+      (await gcal.createConsultEvent({
+        calendarId: doctor.google_calendar_id,
+        bookingId: b.id,
+        startsAt: b.starts_at,
+        endsAt: b.ends_at,
+        timezone: doctor.timezone,
+        doctor,
+        patient: { full_name: b.patient_name, email: b.patient_email },
+        typeName: b.type_name,
+        statusUrl: bookingUrl(b),
+      }));
     must(await db().from("bookings").update({ google_event_id: ev.eventId, meet_link: ev.meetLink }).eq("id", b.id));
   } catch (e) {
-    must(await db().from("bookings").update({ google_event_id: null }).eq("id", b.id));
+    await db().from("bookings").update({ google_event_id: null }).eq("id", b.id).eq("google_event_id", "creating");
     console.error("ensureMeeting failed", bookingId, e);
   }
 }
 
-/** Moves the doctor's share to their Razorpay linked account, on hold. Safe to call repeatedly. */
+/** Moves the doctor's share to their Razorpay linked account, on hold. Never creates a second transfer. */
 export async function ensureTransfer(bookingId: string) {
   const { b, doctor } = await loadFull(bookingId);
-  if (!b.razorpay_payment_id || b.doctor_share_paise === 0) return;
+  if (!b.razorpay_payment_id || b.doctor_share_paise === 0 || b.refund_status !== "none") return;
   if (!["confirmed", "completed"].includes(b.status)) return;
   if (!doctor.razorpay_account_id) {
     if (b.payout_status === "none") {
@@ -352,18 +377,60 @@ export async function ensureTransfer(bookingId: string) {
       .from("bookings")
       .update({ payout_status: "processing" })
       .eq("id", b.id)
-      .in("payout_status", ["none", "manual", "failed"])
+      .eq("refund_status", "none")
+      .or(`payout_status.in.(none,manual,failed),and(payout_status.eq.processing,updated_at.lt.${staleIso()})`)
       .select("id"),
   );
   if (!claim.length) return;
   try {
-    const t = await rzp.transferToDoctor(b.razorpay_payment_id, doctor.razorpay_account_id, b.doctor_share_paise, {
-      booking_id: b.id,
-    });
-    must(await db().from("bookings").update({ payout_status: "on_hold", razorpay_transfer_id: t.id }).eq("id", b.id));
+    const existing = (await rzp.listPaymentTransfers(b.razorpay_payment_id)).find(
+      (t) => !Array.isArray(t.notes) && t.notes?.booking_id === b.id && !(t.amount_reversed && t.amount_reversed > 0),
+    );
+    const t =
+      existing ??
+      (await rzp.transferToDoctor(b.razorpay_payment_id, doctor.razorpay_account_id, b.doctor_share_paise, { booking_id: b.id }));
+    must(
+      await db()
+        .from("bookings")
+        .update({ payout_status: t.on_hold ? "on_hold" : "released", razorpay_transfer_id: t.id })
+        .eq("id", b.id),
+    );
   } catch (e) {
-    must(await db().from("bookings").update({ payout_status: "failed" }).eq("id", b.id));
+    await db().from("bookings").update({ payout_status: "failed" }).eq("id", b.id).eq("payout_status", "processing");
     console.error("ensureTransfer failed", bookingId, e);
+  }
+}
+
+/** Full refund to the patient (pulls back any transfer to the doctor). Claimed atomically, retried daily. */
+export async function refundBooking(bookingId: string) {
+  const claim = must(
+    await db()
+      .from("bookings")
+      .update({ refund_status: "processing" })
+      .eq("id", bookingId)
+      .not("razorpay_payment_id", "is", null)
+      .or(`refund_status.in.(none,failed),and(refund_status.eq.processing,updated_at.lt.${staleIso()})`)
+      .select("razorpay_payment_id, razorpay_transfer_id"),
+  ) as { razorpay_payment_id: string; razorpay_transfer_id: string | null }[];
+  if (!claim.length) return;
+  const { razorpay_payment_id: paymentId, razorpay_transfer_id: transferId } = claim[0];
+  try {
+    const r = await rzp.refundPayment(paymentId, { booking_id: bookingId });
+    must(
+      await db()
+        .from("bookings")
+        .update({ refund_status: "refunded", razorpay_refund_id: r.id, ...(transferId ? { payout_status: "reversed" } : {}) })
+        .eq("id", bookingId),
+    );
+  } catch (e) {
+    // Already refunded by an earlier attempt whose response was lost?
+    const p = await rzp.fetchPayment(paymentId).catch(() => null);
+    const done = p?.status === "refunded";
+    await db()
+      .from("bookings")
+      .update({ refund_status: done ? "refunded" : "failed", ...(done && transferId ? { payout_status: "reversed" } : {}) })
+      .eq("id", bookingId);
+    if (!done) throw new Error(`Refund failed: ${(e as Error).message}. It will be retried daily.`);
   }
 }
 
@@ -372,91 +439,153 @@ export async function ensureTransfer(bookingId: string) {
 // ---------------------------------------------------------------------------
 
 export async function markCompleted(bookingId: string) {
-  must(
-    await db().from("bookings").update({ status: "completed" }).eq("id", bookingId).eq("status", "confirmed"),
-  );
+  must(await db().from("bookings").update({ status: "completed" }).eq("id", bookingId).eq("status", "confirmed"));
 }
 
+/**
+ * Releases the doctor's held share. Allowed for confirmed/completed consultations and
+ * for cancellations without a refund (e.g. patient no-show).
+ */
 export async function releasePayout(bookingId: string) {
-  const { b } = await loadFull(bookingId);
-  if (b.payout_status !== "on_hold" || !b.razorpay_transfer_id) throw new Error("Nothing on hold to release");
-  if (!["confirmed", "completed"].includes(b.status)) throw new Error("Only for confirmed consultations");
-  await rzp.releaseTransfer(b.razorpay_transfer_id);
-  must(
-    await db().from("bookings").update({ payout_status: "released", status: "completed" }).eq("id", b.id),
-  );
+  const claim = must(
+    await db()
+      .from("bookings")
+      .update({ payout_status: "processing" })
+      .eq("id", bookingId)
+      .eq("payout_status", "on_hold")
+      .eq("refund_status", "none")
+      .in("status", ["confirmed", "completed", "cancelled"])
+      .not("razorpay_transfer_id", "is", null)
+      .select("razorpay_transfer_id"),
+  ) as { razorpay_transfer_id: string }[];
+  if (!claim.length) throw new BusinessError("Nothing on hold to release for this consultation");
+  try {
+    await rzp.releaseTransfer(claim[0].razorpay_transfer_id);
+  } catch (e) {
+    await db().from("bookings").update({ payout_status: "on_hold" }).eq("id", bookingId).eq("payout_status", "processing");
+    throw e;
+  }
+  must(await db().from("bookings").update({ payout_status: "released" }).eq("id", bookingId));
+  must(await db().from("bookings").update({ status: "completed" }).eq("id", bookingId).eq("status", "confirmed"));
 }
 
 export async function cancelBooking(bookingId: string, reason: string, refund: boolean) {
   const { b, doctor } = await loadFull(bookingId);
-  if (!["pending_payment", "confirmed"].includes(b.status)) throw new Error("This booking can't be cancelled");
-  if (b.payout_status === "released" && refund) {
-    throw new Error("The doctor's share was already released. Refund it from the Razorpay dashboard.");
+  if (!["pending_payment", "confirmed"].includes(b.status)) throw new BusinessError("This booking can't be cancelled");
+  if (refund && b.payout_status === "released") {
+    throw new BusinessError("The doctor's share was already released. Refund it from the Razorpay dashboard.");
   }
 
-  const patch: Partial<Booking> = { status: "cancelled", cancel_reason: reason };
-  if (refund && b.razorpay_payment_id) {
-    try {
-      const r = await rzp.refundPayment(b.razorpay_payment_id, { booking_id: b.id });
-      patch.refund_status = "refunded";
-      patch.razorpay_refund_id = r.id;
-      if (b.razorpay_transfer_id) patch.payout_status = "reversed";
-    } catch (e) {
-      throw new Error(`Refund failed: ${(e as Error).message}`);
-    }
-  }
-  must(await db().from("bookings").update(patch).eq("id", b.id));
+  // Only cancel if nothing changed since we read it (e.g. a payment arriving meanwhile).
+  let q = db().from("bookings").update({ status: "cancelled", cancel_reason: reason }).eq("id", b.id).eq("status", b.status);
+  q = b.razorpay_payment_id ? q.eq("razorpay_payment_id", b.razorpay_payment_id) : q.is("razorpay_payment_id", null);
+  const updated = must(await q.select("id"));
+  if (!updated.length) throw new BusinessError("This booking just changed (a payment may have arrived). Reload the page and try again.");
 
   if (b.google_event_id && b.google_event_id !== "creating" && doctor.google_calendar_id) {
-    await gcal.cancelConsultEvent(doctor.google_calendar_id, b.google_event_id).catch((e) =>
-      console.error("cancel event failed", e),
-    );
+    await gcal.cancelConsultEvent(doctor.google_calendar_id, b.google_event_id).catch((e) => console.error("cancel event failed", e));
   }
+  if (refund && b.razorpay_payment_id) await refundBooking(b.id);
 }
 
+// ---------------------------------------------------------------------------
+// Daily job
+// ---------------------------------------------------------------------------
+
 /**
- * Daily job: expire stale holds, retry missing meetings/transfers, and release the
- * doctor's share once the dispute window after a consultation has passed.
+ * Expires stale holds, recovers payments whose confirmation was missed, retries
+ * Meet links, transfers and refunds, and releases the doctor's share once the
+ * dispute window after a consultation has passed.
  */
 export async function runMaintenance() {
   await expireStaleHolds();
-  const report = { retried: 0, released: 0, errors: [] as string[] };
+  const report = { recovered: 0, retried: 0, refunds: 0, released: 0, errors: [] as string[] };
+  const attempt = async (id: string, fn: () => Promise<unknown>, key: "recovered" | "retried" | "refunds" | "released") => {
+    try {
+      if ((await fn()) !== false) report[key]++;
+    } catch (e) {
+      report.errors.push(`${id}: ${(e as Error).message}`);
+    }
+  };
+  const since = (days: number) => new Date(Date.now() - days * 86400_000).toISOString();
 
-  const needsWork = must(
+  // 1. Paid at Razorpay but never confirmed here (tab closed and webhook failed).
+  const unconfirmed = must(
+    await db()
+      .from("bookings")
+      .select("id, razorpay_order_id")
+      .in("status", ["pending_payment", "expired", "cancelled"])
+      .not("razorpay_order_id", "is", null)
+      .is("razorpay_payment_id", null)
+      .gt("created_at", since(3))
+      .order("created_at")
+      .limit(50),
+  ) as { id: string; razorpay_order_id: string }[];
+  for (const r of unconfirmed) {
+    await attempt(r.id, async () => {
+      const paid = (await rzp.listOrderPayments(r.razorpay_order_id)).find((p) => ["captured", "authorized"].includes(p.status));
+      if (!paid) return false;
+      await confirmPaymentForOrder(r.razorpay_order_id, paid.id).catch((e) => {
+        if (!(e instanceof BusinessError)) throw e; // business outcomes (refunded etc.) are handled
+      });
+    }, "recovered");
+  }
+
+  // 2. Missing Meet links.
+  const noMeeting = must(
+    await db()
+      .from("bookings")
+      .select("id")
+      .eq("status", "confirmed")
+      .or(`google_event_id.is.null,and(google_event_id.eq.creating,updated_at.lt.${staleIso()})`)
+      .gt("ends_at", new Date().toISOString())
+      .order("starts_at")
+      .limit(50),
+  );
+  for (const { id } of noMeeting) await attempt(id, () => ensureMeeting(id), "retried");
+
+  // 3. Missing or failed transfers.
+  const noTransfer = must(
     await db()
       .from("bookings")
       .select("id")
       .in("status", ["confirmed", "completed"])
-      .or("google_event_id.is.null,payout_status.in.(none,failed)")
-      .gt("starts_at", new Date(Date.now() - 7 * 86400_000).toISOString())
+      .not("razorpay_payment_id", "is", null)
+      .gt("doctor_share_paise", 0)
+      .eq("refund_status", "none")
+      .or(`payout_status.in.(none,failed),and(payout_status.eq.processing,updated_at.lt.${staleIso()})`)
+      .gt("created_at", since(30))
+      .order("starts_at")
       .limit(50),
   );
-  for (const { id } of needsWork) {
-    try {
-      await runPostPaymentSteps(id);
-      report.retried++;
-    } catch (e) {
-      report.errors.push(`${id}: ${(e as Error).message}`);
-    }
-  }
+  for (const { id } of noTransfer) await attempt(id, () => ensureTransfer(id), "retried");
 
+  // 4. Refunds that failed or were interrupted.
+  const refunds = must(
+    await db()
+      .from("bookings")
+      .select("id")
+      .not("razorpay_payment_id", "is", null)
+      .or(`refund_status.eq.failed,and(refund_status.eq.processing,updated_at.lt.${staleIso()})`)
+      .order("created_at")
+      .limit(50),
+  );
+  for (const { id } of refunds) await attempt(id, () => refundBooking(id), "refunds");
+
+  // 5. Release the doctor's share after the dispute window.
   const cutoff = new Date(Date.now() - env.payoutHoldHours() * 3600_000).toISOString();
   const due = must(
     await db()
       .from("bookings")
       .select("id")
-      .in("status", ["confirmed", "completed"])
+      .in("status", ["confirmed", "completed", "cancelled"])
       .eq("payout_status", "on_hold")
+      .eq("refund_status", "none")
       .lt("ends_at", cutoff)
+      .order("ends_at")
       .limit(100),
   );
-  for (const { id } of due) {
-    try {
-      await releasePayout(id);
-      report.released++;
-    } catch (e) {
-      report.errors.push(`${id}: ${(e as Error).message}`);
-    }
-  }
+  for (const { id } of due) await attempt(id, () => releasePayout(id), "released");
+
   return report;
 }

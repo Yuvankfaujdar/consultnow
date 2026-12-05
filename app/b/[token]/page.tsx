@@ -15,12 +15,13 @@ export default async function BookingStatus({ params }: { params: Promise<{ toke
   const b = must(
     await db()
       .from("bookings")
-      .select("id, status, starts_at, ends_at, minutes, type_name, amount_paise, meet_link, cancel_reason, refund_status, hold_expires_at, doctors(full_name, specialization, timezone, slug), patients(full_name, email)")
+      .select("id, status, starts_at, ends_at, minutes, type_name, amount_paise, meet_link, cancel_reason, refund_status, hold_expires_at, patient_name, patient_email, doctors(full_name, specialization, timezone, slug)")
       .eq("access_token", token)
       .maybeSingle(),
   ) as (Pick<Booking, "id" | "status" | "starts_at" | "ends_at" | "minutes" | "type_name" | "amount_paise" | "meet_link" | "cancel_reason" | "refund_status" | "hold_expires_at"> & {
     doctors: { full_name: string; specialization: string; timezone: string; slug: string };
-    patients: { full_name: string; email: string };
+    patient_name: string;
+    patient_email: string;
   }) | null;
   if (!b) notFound();
   const tz = b.doctors.timezone;
@@ -29,9 +30,9 @@ export default async function BookingStatus({ params }: { params: Promise<{ toke
 
   const header = {
     pending_payment: ["Waiting for payment confirmation…", "We'll update this page automatically.", "bg-amber-50 text-amber-900"],
-    confirmed: ["Your consultation is booked", `We've emailed ${b.patients.email} a calendar invite with the video link.`, "bg-emerald-50 text-emerald-900"],
+    confirmed: ["Your consultation is booked", `We've emailed ${b.patient_email} a calendar invite with the video link.`, "bg-emerald-50 text-emerald-900"],
     completed: ["Consultation completed", "Thank you. Hope you feel better soon.", "bg-sky-50 text-sky-900"],
-    cancelled: ["This consultation was cancelled", b.cancel_reason + (b.refund_status === "refunded" ? " Your payment has been refunded and should reach you in 5–7 working days." : ""), "bg-red-50 text-red-900"],
+    cancelled: ["This consultation was cancelled", b.cancel_reason + (["refunded", "processing", "failed"].includes(b.refund_status) ? " Your payment is being refunded and should reach you in 5–7 working days." : ""), "bg-red-50 text-red-900"],
     expired: ["This booking expired", "Payment wasn't completed in time, so the slot was released.", "bg-slate-100 text-slate-700"],
   }[b.status];
 
@@ -52,7 +53,7 @@ export default async function BookingStatus({ params }: { params: Promise<{ toke
           <div className="grid grid-cols-2 gap-4 text-sm">
             <div><div className="text-xs uppercase tracking-wide text-slate-500">Date</div><div className="font-medium">{formatInTimeZone(start, tz, "EEE, d MMM yyyy")}</div></div>
             <div><div className="text-xs uppercase tracking-wide text-slate-500">Time</div><div className="font-medium">{formatInTimeZone(start, tz, "h:mm a")} ({b.minutes} min)</div></div>
-            <div><div className="text-xs uppercase tracking-wide text-slate-500">Patient</div><div className="font-medium">{b.patients.full_name}</div></div>
+            <div><div className="text-xs uppercase tracking-wide text-slate-500">Patient</div><div className="font-medium">{b.patient_name}</div></div>
             <div><div className="text-xs uppercase tracking-wide text-slate-500">Paid</div><div className="font-medium">{formatINR(b.amount_paise)}</div></div>
           </div>
           {b.status === "confirmed" && (

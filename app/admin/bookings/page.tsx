@@ -16,7 +16,7 @@ export default async function AdminBookings({ searchParams }: { searchParams: Pr
   const { tab = "upcoming", doctor } = await searchParams;
   await expireStaleHolds();
   const now = new Date().toISOString();
-  let q = db().from("bookings").select("*, patients(full_name, phone), doctors(full_name, timezone)").limit(200);
+  let q = db().from("bookings").select("*, doctors(full_name, timezone)").limit(200);
   if (doctor) q = q.eq("doctor_id", doctor);
   if (tab === "upcoming") q = q.eq("status", "confirmed").gte("ends_at", now).order("starts_at");
   else if (tab === "past") q = q.in("status", ["confirmed", "completed"]).lt("ends_at", now).order("starts_at", { ascending: false });

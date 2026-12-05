@@ -169,6 +169,24 @@ export async function createConsultEvent(i: ConsultEventInput) {
   return { eventId: event.data.id!, meetLink: space.meetingUri };
 }
 
+/** Finds an event already created for a booking (so a retry never sends a second invite). */
+export async function findConsultEvent(calendarId: string, bookingId: string) {
+  const cal = await calendar();
+  const res = await cal.events.list({
+    calendarId,
+    privateExtendedProperty: [`bookingId=${bookingId}`],
+    showDeleted: false,
+    maxResults: 1,
+  });
+  const ev = res.data.items?.[0];
+  if (!ev?.id) return null;
+  const meetLink =
+    ev.conferenceData?.entryPoints?.find((e) => e.entryPointType === "video")?.uri ??
+    ev.hangoutLink ??
+    (ev.location?.startsWith("https://meet.google.com/") ? ev.location : null);
+  return { eventId: ev.id, meetLink: meetLink ?? null };
+}
+
 export async function cancelConsultEvent(calendarId: string, eventId: string) {
   const cal = await calendar();
   await cal.events.delete({ calendarId, eventId, sendUpdates: "all" });

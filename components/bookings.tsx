@@ -14,7 +14,7 @@ import { bookingUrl } from "@/lib/booking";
 import { formatINR } from "@/lib/money";
 import type { Booking, Doctor, Patient } from "@/lib/types";
 
-type Row = Booking & { patients: Pick<Patient, "full_name" | "phone"> | null; doctors: Pick<Doctor, "full_name" | "timezone"> | null };
+type Row = Booking & { doctors: Pick<Doctor, "full_name" | "timezone"> | null };
 
 export function BookingsTable({ rows, base, showDoctor }: { rows: Row[]; base: string; showDoctor?: boolean }) {
   if (!rows.length) return <Empty>No consultations here yet.</Empty>;
@@ -43,8 +43,8 @@ export function BookingsTable({ rows, base, showDoctor }: { rows: Row[]; base: s
                   <div className="text-xs text-slate-500">{formatInTimeZone(new Date(b.starts_at), tz, "h:mm a")} · {b.minutes} min</div>
                 </td>
                 <td>
-                  <div>{b.patients?.full_name}</div>
-                  <div className="text-xs text-slate-500">{b.patients?.phone}</div>
+                  <div>{b.patient_name}</div>
+                  <div className="text-xs text-slate-500">{b.patient_phone}</div>
                 </td>
                 {showDoctor && <td>{b.doctors?.full_name}</td>}
                 <td>{b.type_name}</td>
@@ -103,10 +103,10 @@ export function BookingDetail({
 
         <Section title="Patient">
           <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
-            <Item k="Name" v={patient.full_name} />
+            <Item k="Name" v={b.patient_name} />
             <Item k="Age / gender" v={[patient.age, patient.gender].filter(Boolean).join(" / ") || "—"} />
-            <Item k="Phone" v={<a className="link" href={`tel:${patient.phone}`}>{patient.phone}</a>} />
-            <Item k="Email" v={patient.email} />
+            <Item k="Phone" v={<a className="link" href={`tel:${b.patient_phone}`}>{b.patient_phone}</a>} />
+            <Item k="Email" v={b.patient_email} />
             <div className="sm:col-span-2">
               <Item k="Reason for consultation" v={b.reason || "—"} />
             </div>
@@ -152,7 +152,7 @@ export function BookingDetail({
                 <Submit className="btn-secondary w-full">Mark consultation completed</Submit>
               </ActionForm>
             )}
-            {viewer === "admin" && b.payout_status === "on_hold" && live && (
+            {viewer === "admin" && b.payout_status === "on_hold" && b.refund_status === "none" && (live || b.status === "cancelled") && (
               <ActionForm action={releasePayoutAction} confirm="Release the doctor's share now? It can't be refunded through this app after release.">
                 {hidden}
                 <Submit className="btn-primary w-full">Release doctor's share now</Submit>
@@ -166,7 +166,7 @@ export function BookingDetail({
                 <p className="hint">This doctor has no Razorpay linked account, so their share wasn&apos;t transferred automatically.</p>
               </ActionForm>
             )}
-            {viewer === "admin" && live && (!b.meet_link || ["none", "failed"].includes(b.payout_status)) && (
+            {viewer === "admin" && (!b.meet_link && b.status === "confirmed" || (live && ["none", "failed"].includes(b.payout_status)) || b.refund_status === "failed") && (
               <ActionForm action={retrySetupAction}>
                 {hidden}
                 <Submit className="btn-secondary w-full" pendingText="Retrying…">Retry Meet link / transfer</Submit>
@@ -177,10 +177,13 @@ export function BookingDetail({
                 {hidden}
                 <label className="label">Cancel consultation</label>
                 <input name="reason" className="input" placeholder="Reason (shown to patient)" />
-                {b.razorpay_payment_id && b.payout_status !== "released" && (
+                {b.razorpay_payment_id && b.payout_status !== "released" && viewer === "admin" && (
                   <label className="flex items-center gap-2 text-sm">
                     <input type="checkbox" name="refund" defaultChecked /> Refund {formatINR(b.amount_paise)} to the patient
                   </label>
+                )}
+                {b.razorpay_payment_id && viewer === "doctor" && (
+                  <p className="hint">The patient gets a full refund of {formatINR(b.amount_paise)}.</p>
                 )}
                 <Submit className="btn-danger w-full" pendingText="Cancelling…">Cancel consultation</Submit>
               </ActionForm>

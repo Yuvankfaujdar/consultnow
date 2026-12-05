@@ -11,7 +11,7 @@ export default async function DoctorHome({ searchParams }: { searchParams: Promi
   const { past } = await searchParams;
   const now = new Date().toISOString();
   const doctor = must(await db().from("doctors").select("slug, full_name").eq("id", v.doctorId).single());
-  let q = db().from("bookings").select("*, patients(full_name, phone), doctors(full_name, timezone)").eq("doctor_id", v.doctorId).limit(200);
+  let q = db().from("bookings").select("*, doctors(full_name, timezone)").eq("doctor_id", v.doctorId).limit(200);
   q = past
     ? q.in("status", ["confirmed", "completed", "cancelled"]).lt("ends_at", now).order("starts_at", { ascending: false })
     : q.eq("status", "confirmed").gte("ends_at", now).order("starts_at");
