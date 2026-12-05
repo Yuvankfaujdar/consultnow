@@ -301,15 +301,27 @@ async function confirmBooking(bookingId: string, paymentId: string | null) {
   if (res.error) throw new Error(res.error.message);
 
   if (!res.data?.length && paymentId) {
-    // Not updated: already confirmed (fine), or cancelled while the patient was paying.
     const b = await loadBooking(bookingId);
-    if (b.status === "cancelled" && (b.razorpay_payment_id === null || b.razorpay_payment_id === paymentId)) {
-      if (!b.razorpay_payment_id) {
-        must(await db().from("bookings").update({ razorpay_payment_id: paymentId }).eq("id", bookingId).is("razorpay_payment_id", null));
-      }
-      await refundBooking(bookingId);
+    // The payment arrived for a booking that was cancelled before it was paid: refund it.
+    if (b.status === "cancelled" && b.razorpay_payment_id === null) {
+      const set = must(
+        await db().from("bookings").update({ razorpay_payment_id: paymentId }).eq("id", bookingId).is("razorpay_payment_id", null).select("id"),
+      );
+      if (set.length) await refundBooking(bookingId);
       throw new BusinessError("This booking was cancelled. Your payment will be refunded.");
     }
+    // A second, different payment for the same order (rare): refund that payment directly.
+    if (b.razorpay_payment_id && b.razorpay_payment_id !== paymentId) {
+      const p = await rzp.fetchPayment(paymentId);
+      if (p.status === "captured") {
+        await rzp.refundPayment(paymentId, { booking_id: bookingId, reason: "duplicate_payment" }).catch((e) => {
+          console.error("duplicate payment refund failed", paymentId, e);
+          throw e;
+        });
+      }
+      throw new BusinessError("This booking was already paid. The extra payment will be refunded.");
+    }
+    // Same payment seen again (verify + webhook, replays): nothing to do.
     return;
   }
   if (!paymentId) await ensureMeeting(bookingId);
@@ -354,7 +366,19 @@ export async function ensureMeeting(bookingId: string) {
         typeName: b.type_name,
         statusUrl: bookingUrl(b),
       }));
-    must(await db().from("bookings").update({ google_event_id: ev.eventId, meet_link: ev.meetLink }).eq("id", b.id));
+    const saved = must(
+      await db()
+        .from("bookings")
+        .update({ google_event_id: ev.eventId, meet_link: ev.meetLink })
+        .eq("id", b.id)
+        .eq("status", "confirmed")
+        .select("id"),
+    );
+    if (!saved.length) {
+      // Cancelled while the event was being created: withdraw the invite.
+      await gcal.cancelConsultEvent(doctor.google_calendar_id, ev.eventId).catch((e) => console.error("withdraw invite failed", e));
+      await db().from("bookings").update({ google_event_id: null }).eq("id", b.id).eq("google_event_id", "creating");
+    }
   } catch (e) {
     await db().from("bookings").update({ google_event_id: null }).eq("id", b.id).eq("google_event_id", "creating");
     console.error("ensureMeeting failed", bookingId, e);
@@ -384,7 +408,11 @@ export async function ensureTransfer(bookingId: string) {
   if (!claim.length) return;
   try {
     const existing = (await rzp.listPaymentTransfers(b.razorpay_payment_id)).find(
-      (t) => !Array.isArray(t.notes) && t.notes?.booking_id === b.id && !(t.amount_reversed && t.amount_reversed > 0),
+      (t) =>
+        !Array.isArray(t.notes) &&
+        t.notes?.booking_id === b.id &&
+        !["failed", "reversed", "partially_reversed"].includes(t.status ?? "") &&
+        !(t.amount_reversed && t.amount_reversed > 0),
     );
     const t =
       existing ??
@@ -409,6 +437,7 @@ export async function refundBooking(bookingId: string) {
       .update({ refund_status: "processing" })
       .eq("id", bookingId)
       .not("razorpay_payment_id", "is", null)
+      .not("payout_status", "in", "(released,processing)")
       .or(`refund_status.in.(none,failed),and(refund_status.eq.processing,updated_at.lt.${staleIso()})`)
       .select("razorpay_payment_id, razorpay_transfer_id"),
   ) as { razorpay_payment_id: string; razorpay_transfer_id: string | null }[];
@@ -465,7 +494,7 @@ export async function releasePayout(bookingId: string) {
     await db().from("bookings").update({ payout_status: "on_hold" }).eq("id", bookingId).eq("payout_status", "processing");
     throw e;
   }
-  must(await db().from("bookings").update({ payout_status: "released" }).eq("id", bookingId));
+  must(await db().from("bookings").update({ payout_status: "released" }).eq("id", bookingId).eq("payout_status", "processing"));
   must(await db().from("bookings").update({ status: "completed" }).eq("id", bookingId).eq("status", "confirmed"));
 }
 
@@ -474,6 +503,9 @@ export async function cancelBooking(bookingId: string, reason: string, refund: b
   if (!["pending_payment", "confirmed"].includes(b.status)) throw new BusinessError("This booking can't be cancelled");
   if (refund && b.payout_status === "released") {
     throw new BusinessError("The doctor's share was already released. Refund it from the Razorpay dashboard.");
+  }
+  if (refund && b.payout_status === "processing") {
+    throw new BusinessError("A payout for this consultation is being processed. Try again in a few minutes.");
   }
 
   // Only cancel if nothing changed since we read it (e.g. a payment arriving meanwhile).

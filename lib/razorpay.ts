@@ -28,6 +28,7 @@ export type RzpTransfer = {
   amount: number;
   recipient: string;
   amount_reversed?: number;
+  status?: string; // pending | processed | failed | reversed | partially_reversed
   notes?: Record<string, string> | unknown[];
 };
 
