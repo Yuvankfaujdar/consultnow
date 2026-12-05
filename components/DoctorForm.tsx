@@ -1,0 +1,69 @@
+import { ActionForm, Submit } from "@/components/ActionForm";
+import { saveDoctor } from "@/app/actions";
+import type { Doctor } from "@/lib/types";
+
+function F({ label, hint, children, wide }: { label: string; hint?: string; children: React.ReactNode; wide?: boolean }) {
+  return (
+    <div className={wide ? "sm:col-span-2" : undefined}>
+      <label className="label">{label}</label>
+      {children}
+      {hint && <p className="hint">{hint}</p>}
+    </div>
+  );
+}
+
+export function DoctorForm({ doctor }: { doctor?: Doctor }) {
+  const d = doctor;
+  return (
+    <ActionForm action={saveDoctor} className="space-y-8">
+      {d && <input type="hidden" name="id" value={d.id} />}
+
+      <fieldset className="grid gap-4 sm:grid-cols-2">
+        <legend className="mb-3 text-sm font-semibold text-slate-900">Shown to patients</legend>
+        <F label="Full name"><input name="full_name" className="input" defaultValue={d?.full_name} placeholder="Dr. Asha Rao" required /></F>
+        <F label="Specialisation"><input name="specialization" className="input" defaultValue={d?.specialization} placeholder="General Physician" /></F>
+        <F label="Qualifications"><input name="qualifications" className="input" defaultValue={d?.qualifications} placeholder="MBBS, MD (General Medicine)" /></F>
+        <F label="Experience (years)"><input name="experience_years" type="number" min={0} className="input" defaultValue={d?.experience_years ?? ""} /></F>
+        <F label="Registration number" hint="Required on the doctor's page under India's Telemedicine Practice Guidelines.">
+          <input name="registration_number" className="input" defaultValue={d?.registration_number} placeholder="KMC-123456" required />
+        </F>
+        <F label="Medical council"><input name="medical_council" className="input" defaultValue={d?.medical_council} placeholder="Karnataka Medical Council" required /></F>
+        <F label="Languages" hint="Comma separated"><input name="languages" className="input" defaultValue={d?.languages.join(", ")} placeholder="English, Hindi, Kannada" /></F>
+        <F label="Photo URL"><input name="photo_url" type="url" className="input" defaultValue={d?.photo_url ?? ""} placeholder="https://…" /></F>
+        <F label="About" wide><textarea name="bio" rows={3} className="input" defaultValue={d?.bio} /></F>
+        <F label="Booking page link" hint="Letters, numbers and dashes. Leave empty to create one from the name.">
+          <div className="flex items-center"><span className="mr-2 text-sm text-slate-500">/d/</span><input name="slug" className="input" defaultValue={d?.slug} placeholder="dr-asha-rao" /></div>
+        </F>
+      </fieldset>
+
+      <fieldset className="grid gap-4 sm:grid-cols-2">
+        <legend className="mb-3 text-sm font-semibold text-slate-900">Private</legend>
+        <F label="Email" hint="Gets calendar invites and the login invite. Use the doctor's Google account if they have one.">
+          <input name="email" type="email" className="input" defaultValue={d?.email} required />
+        </F>
+        <F label="Phone"><input name="phone" className="input" defaultValue={d?.phone ?? ""} /></F>
+        <F label="Your commission (%)" hint="Kept by you from each payment. The rest goes to the doctor.">
+          <input name="commission_percent" inputMode="decimal" className="input" defaultValue={d ? d.commission_bps / 100 : 15} />
+        </F>
+        <F label="Razorpay linked account id" hint="From Razorpay → Route → Linked accounts (acc_…). Without it, you pay the doctor manually.">
+          <input name="razorpay_account_id" className="input" defaultValue={d?.razorpay_account_id ?? ""} placeholder="acc_XXXXXXXXXXXX" />
+        </F>
+      </fieldset>
+
+      <fieldset className="grid gap-4 sm:grid-cols-4">
+        <legend className="mb-3 text-sm font-semibold text-slate-900">Booking rules</legend>
+        <F label="Gap between consultations (min)"><input name="buffer_minutes" type="number" min={0} max={120} className="input" defaultValue={d?.buffer_minutes ?? 5} /></F>
+        <F label="Minimum notice (min)" hint="120 = can't book within 2 hours"><input name="min_notice_minutes" type="number" min={0} className="input" defaultValue={d?.min_notice_minutes ?? 120} /></F>
+        <F label="Bookable days ahead"><input name="booking_window_days" type="number" min={1} max={365} className="input" defaultValue={d?.booking_window_days ?? 30} /></F>
+        <F label="Timezone"><input name="timezone" className="input" defaultValue={d?.timezone ?? "Asia/Kolkata"} /></F>
+      </fieldset>
+
+      <div className="flex flex-wrap gap-6">
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="is_active" defaultChecked={d?.is_active ?? true} /> Accepting bookings</label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="can_self_manage" defaultChecked={d?.can_self_manage ?? false} /> Doctor can edit their own pricing and hours</label>
+      </div>
+
+      <Submit>{d ? "Save doctor" : "Create doctor"}</Submit>
+    </ActionForm>
+  );
+}

@@ -1,0 +1,337 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { assertCanManageDoctor, assertCanSeeBooking, requireAdmin } from "@/lib/auth";
+import { db, must } from "@/lib/supabase/admin";
+import { env } from "@/lib/env";
+import { percentToBps, rupeesToPaise } from "@/lib/money";
+import { zoned } from "@/lib/slots";
+import * as booking from "@/lib/booking";
+import * as gcal from "@/lib/google";
+import type { ActionResult } from "@/components/ActionForm";
+import type { Booking, Doctor } from "@/lib/types";
+
+const s = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
+const n = (fd: FormData, k: string) => {
+  const v = s(fd, k);
+  return v === "" ? null : Number(v);
+};
+
+async function run(fn: () => Promise<string | void>): Promise<ActionResult> {
+  try {
+    const ok = await fn();
+    return { ok: ok || "Saved" };
+  } catch (e) {
+    if (e && typeof e === "object" && "digest" in e && String((e as { digest: string }).digest).startsWith("NEXT_REDIRECT")) throw e;
+    return { error: (e as Error).message };
+  }
+}
+
+function revalidateDoctor(doctorId: string) {
+  revalidatePath(`/admin/doctors/${doctorId}`);
+  revalidatePath("/doctor/settings");
+}
+
+// ---------------------------------------------------------------------------
+// Doctors (admin only)
+// ---------------------------------------------------------------------------
+
+function slugify(x: string) {
+  return x.toLowerCase().replace(/^dr\.?\s+/, "dr ").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+}
+
+export async function saveDoctor(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  let createdId: string | null = null;
+  const res = await run(async () => {
+    await requireAdmin();
+    const id = s(fd, "id");
+    const fullName = s(fd, "full_name");
+    const row = {
+      full_name: fullName,
+      slug: slugify(s(fd, "slug") || fullName),
+      qualifications: s(fd, "qualifications"),
+      specialization: s(fd, "specialization"),
+      registration_number: s(fd, "registration_number"),
+      medical_council: s(fd, "medical_council"),
+      experience_years: n(fd, "experience_years"),
+      languages: s(fd, "languages").split(",").map((x) => x.trim()).filter(Boolean),
+      bio: s(fd, "bio"),
+      photo_url: s(fd, "photo_url") || null,
+      email: s(fd, "email").toLowerCase(),
+      phone: s(fd, "phone") || null,
+      timezone: s(fd, "timezone") || "Asia/Kolkata",
+      razorpay_account_id: s(fd, "razorpay_account_id") || null,
+      commission_bps: percentToBps(s(fd, "commission_percent") || "0"),
+      buffer_minutes: n(fd, "buffer_minutes") ?? 5,
+      min_notice_minutes: n(fd, "min_notice_minutes") ?? 120,
+      booking_window_days: n(fd, "booking_window_days") ?? 30,
+      can_self_manage: fd.get("can_self_manage") === "on",
+      is_active: fd.get("is_active") === "on",
+    };
+    if (!row.full_name || !row.registration_number || !row.medical_council || !row.email) {
+      throw new Error("Name, email, registration number and medical council are required");
+    }
+    if (row.razorpay_account_id && !/^acc_[A-Za-z0-9]+$/.test(row.razorpay_account_id)) {
+      throw new Error("Razorpay linked account id looks like acc_XXXXXXXX");
+    }
+    const r = id
+      ? await db().from("doctors").update(row).eq("id", id).select("id").single()
+      : await db().from("doctors").insert(row).select("id").single();
+    if (r.error) {
+      if (r.error.message.includes("doctors_slug_key")) throw new Error("That page link is already used by another doctor");
+      throw new Error(r.error.message);
+    }
+    if (!id) createdId = r.data.id;
+    revalidateDoctor(r.data.id);
+    revalidatePath("/admin/doctors");
+  });
+  if (createdId) redirect(`/admin/doctors/${createdId}?created=1`);
+  return res;
+}
+
+export async function setupDoctorCalendar(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  return run(async () => {
+    await requireAdmin();
+    const doctor = must(await db().from("doctors").select("*").eq("id", s(fd, "doctor_id")).single()) as Doctor;
+    if (doctor.google_calendar_id) {
+      await gcal.shareCalendar(doctor.google_calendar_id, doctor.email);
+      return `Calendar shared again with ${doctor.email}`;
+    }
+    const calendarId = await gcal.createDoctorCalendar(doctor);
+    must(await db().from("doctors").update({ google_calendar_id: calendarId }).eq("id", doctor.id));
+    revalidateDoctor(doctor.id);
+    return `Calendar created and shared with ${doctor.email}`;
+  });
+}
+
+export async function inviteDoctorLogin(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  return run(async () => {
+    await requireAdmin();
+    const doctor = must(await db().from("doctors").select("id, email").eq("id", s(fd, "doctor_id")).single());
+    const redirectTo = `${env.appUrl()}/auth/callback?next=/auth/set-password`;
+    const inv = await db().auth.admin.inviteUserByEmail(doctor.email, { redirectTo });
+    let userId = inv.data.user?.id;
+    if (inv.error) {
+      // Already has an account: link it and send a password-reset link instead.
+      for (let page = 1; page <= 20 && !userId; page++) {
+        const { data } = await db().auth.admin.listUsers({ page, perPage: 200 });
+        userId = data.users.find((u) => u.email?.toLowerCase() === doctor.email)?.id;
+        if (data.users.length < 200) break;
+      }
+      if (!userId) throw new Error(inv.error.message);
+      await db().auth.resetPasswordForEmail(doctor.email, { redirectTo });
+    }
+    must(await db().from("doctor_users").upsert({ user_id: userId!, doctor_id: doctor.id }));
+    return `Login invite sent to ${doctor.email}`;
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Pricing, availability, time off (admin, or doctor with self-manage on)
+// ---------------------------------------------------------------------------
+
+export async function saveConsultationType(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  return run(async () => {
+    const doctorId = s(fd, "doctor_id");
+    await assertCanManageDoctor(doctorId);
+    const id = s(fd, "id");
+    const mode = s(fd, "pricing_mode") as "slot" | "per_minute";
+    const row = {
+      doctor_id: doctorId,
+      name: s(fd, "name"),
+      description: s(fd, "description"),
+      pricing_mode: mode,
+      duration_minutes: mode === "slot" ? n(fd, "duration_minutes") : null,
+      price_paise: mode === "slot" ? rupeesToPaise(s(fd, "price")) : null,
+      per_minute_paise: mode === "per_minute" ? rupeesToPaise(s(fd, "per_minute_price")) : null,
+      min_minutes: mode === "per_minute" ? n(fd, "min_minutes") : null,
+      max_minutes: mode === "per_minute" ? n(fd, "max_minutes") : null,
+      minute_step: n(fd, "minute_step") ?? 5,
+      is_active: fd.get("is_active") === "on",
+      sort_order: n(fd, "sort_order") ?? 0,
+    };
+    if (!row.name) throw new Error("Give this consultation a name");
+    if (mode === "slot" && !row.duration_minutes) throw new Error("Enter the slot length in minutes");
+    if (mode === "per_minute" && (!row.min_minutes || !row.max_minutes)) throw new Error("Enter minimum and maximum minutes");
+    const r = id
+      ? await db().from("consultation_types").update(row).eq("id", id).eq("doctor_id", doctorId)
+      : await db().from("consultation_types").insert(row);
+    if (r.error) throw new Error(r.error.message.includes("check") ? "Please check the numbers (durations 5–240 min, max ≥ min)" : r.error.message);
+    revalidateDoctor(doctorId);
+  });
+}
+
+export async function deleteConsultationType(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  return run(async () => {
+    const doctorId = s(fd, "doctor_id");
+    await assertCanManageDoctor(doctorId);
+    const r = await db().from("consultation_types").delete().eq("id", s(fd, "id")).eq("doctor_id", doctorId);
+    if (r.error) {
+      // Has bookings: keep history, just hide it.
+      must(await db().from("consultation_types").update({ is_active: false }).eq("id", s(fd, "id")).eq("doctor_id", doctorId));
+      revalidateDoctor(doctorId);
+      return "It has past bookings, so it was hidden instead of deleted";
+    }
+    revalidateDoctor(doctorId);
+    return "Deleted";
+  });
+}
+
+/** Parses "09:00-13:00, 17:00-20:30" */
+function parseRanges(text: string) {
+  if (!text.trim()) return [];
+  return text.split(",").map((part) => {
+    const m = part.trim().match(/^(\d{1,2})[:.](\d{2})\s*[-–to]+\s*(\d{1,2})[:.](\d{2})$/);
+    if (!m) throw new Error(`Couldn't read "${part.trim()}". Use the format 09:00-13:00`);
+    const [, h1, m1, h2, m2] = m;
+    const start = `${h1.padStart(2, "0")}:${m1}`;
+    const end = `${h2.padStart(2, "0")}:${m2}`;
+    if (Number(h1) > 23 || Number(h2) > 24 || end <= start) throw new Error(`"${part.trim()}" is not a valid time range`);
+    return { start, end };
+  });
+}
+
+export async function saveAvailability(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  return run(async () => {
+    const doctorId = s(fd, "doctor_id");
+    await assertCanManageDoctor(doctorId);
+    const rows: { doctor_id: string; weekday: number; start_time: string; end_time: string }[] = [];
+    for (let wd = 0; wd < 7; wd++) {
+      for (const r of parseRanges(s(fd, `day_${wd}`))) {
+        rows.push({ doctor_id: doctorId, weekday: wd, start_time: r.start, end_time: r.end === "24:00" ? "23:59" : r.end });
+      }
+    }
+    must(await db().from("availability_rules").delete().eq("doctor_id", doctorId));
+    if (rows.length) must(await db().from("availability_rules").insert(rows));
+    revalidateDoctor(doctorId);
+    return "Weekly hours saved";
+  });
+}
+
+export async function addTimeOff(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  return run(async () => {
+    const doctorId = s(fd, "doctor_id");
+    await assertCanManageDoctor(doctorId);
+    const tz = must(await db().from("doctors").select("timezone").eq("id", doctorId).single()).timezone as string;
+    const from = s(fd, "from_date");
+    const to = s(fd, "to_date") || from;
+    if (!from) throw new Error("Pick a start date");
+    const startsAt = zoned(from, s(fd, "from_time") || "00:00", tz);
+    const endsAt = s(fd, "to_time") ? zoned(to, s(fd, "to_time"), tz) : zoned(to, "23:59", tz);
+    if (endsAt <= startsAt) throw new Error("The end must be after the start");
+    must(
+      await db().from("time_off").insert({
+        doctor_id: doctorId,
+        starts_at: startsAt.toISOString(),
+        ends_at: endsAt.toISOString(),
+        reason: s(fd, "reason"),
+      }),
+    );
+    revalidateDoctor(doctorId);
+    return "Time off added. Existing bookings in this period are not cancelled automatically.";
+  });
+}
+
+export async function deleteTimeOff(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  return run(async () => {
+    const doctorId = s(fd, "doctor_id");
+    await assertCanManageDoctor(doctorId);
+    must(await db().from("time_off").delete().eq("id", s(fd, "id")).eq("doctor_id", doctorId));
+    revalidateDoctor(doctorId);
+    return "Removed";
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Bookings
+// ---------------------------------------------------------------------------
+
+async function loadBookingFor(fd: FormData) {
+  const b = must(await db().from("bookings").select("*").eq("id", s(fd, "booking_id")).single()) as Booking;
+  const viewer = await assertCanSeeBooking(b.doctor_id);
+  return { b, viewer };
+}
+
+function revalidateBooking(id: string) {
+  revalidatePath(`/admin/bookings/${id}`);
+  revalidatePath(`/doctor/bookings/${id}`);
+  revalidatePath("/admin/bookings");
+  revalidatePath("/doctor");
+}
+
+export async function saveNotes(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  return run(async () => {
+    const { b } = await loadBookingFor(fd);
+    must(
+      await db().from("bookings").update({ doctor_notes: s(fd, "doctor_notes"), prescription: s(fd, "prescription") }).eq("id", b.id),
+    );
+    revalidateBooking(b.id);
+    return "Notes saved";
+  });
+}
+
+export async function completeBooking(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  return run(async () => {
+    const { b } = await loadBookingFor(fd);
+    await booking.markCompleted(b.id);
+    revalidateBooking(b.id);
+    return "Marked as completed";
+  });
+}
+
+export async function cancelBookingAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  return run(async () => {
+    const { b } = await loadBookingFor(fd);
+    const reason = s(fd, "reason");
+    if (!reason) throw new Error("Add a short reason; the patient will see it");
+    await booking.cancelBooking(b.id, reason, fd.get("refund") === "on");
+    revalidateBooking(b.id);
+    return fd.get("refund") === "on" && b.razorpay_payment_id ? "Cancelled and refunded" : "Cancelled";
+  });
+}
+
+export async function releasePayoutAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  return run(async () => {
+    await requireAdmin();
+    await booking.releasePayout(s(fd, "booking_id"));
+    revalidateBooking(s(fd, "booking_id"));
+    return "Doctor's share released";
+  });
+}
+
+export async function retrySetupAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  return run(async () => {
+    await requireAdmin();
+    const id = s(fd, "booking_id");
+    const b = must(await db().from("bookings").select("razorpay_payment_id").eq("id", id).single());
+    if (b.razorpay_payment_id) await booking.runPostPaymentSteps(id);
+    else await booking.ensureMeeting(id);
+    revalidateBooking(id);
+    const after = must(await db().from("bookings").select("meet_link, payout_status").eq("id", id).single());
+    return after.meet_link ? `Done. Payout: ${after.payout_status}` : "Meet link still missing. Check that Google is connected and the doctor has a calendar.";
+  });
+}
+
+export async function markPaidManually(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  return run(async () => {
+    await requireAdmin();
+    const id = s(fd, "booking_id");
+    must(await db().from("bookings").update({ payout_status: "released" }).eq("id", id).eq("payout_status", "manual"));
+    revalidateBooking(id);
+    return "Marked as paid to the doctor";
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Settings
+// ---------------------------------------------------------------------------
+
+export async function disconnectGoogleAction(_: ActionResult): Promise<ActionResult> {
+  return run(async () => {
+    await requireAdmin();
+    await gcal.disconnectGoogle();
+    revalidatePath("/admin/settings");
+    return "Google disconnected";
+  });
+}

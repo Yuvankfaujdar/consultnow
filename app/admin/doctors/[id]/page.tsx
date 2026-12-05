@@ -1,0 +1,70 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { db, must } from "@/lib/supabase/admin";
+import { env } from "@/lib/env";
+import { googleConnection } from "@/lib/google";
+import { ActionForm, Submit } from "@/components/ActionForm";
+import { DoctorForm } from "@/components/DoctorForm";
+import { DoctorScheduleManager } from "@/components/manage";
+import { Badge, PageHeader, Section } from "@/components/ui";
+import { inviteDoctorLogin, setupDoctorCalendar } from "@/app/actions";
+import type { Doctor } from "@/lib/types";
+
+export default async function DoctorPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ created?: string }> }) {
+  const { id } = await params;
+  const { created } = await searchParams;
+  const doctor = must(await db().from("doctors").select("*").eq("id", id).maybeSingle()) as Doctor | null;
+  if (!doctor) notFound();
+  const [google, logins] = await Promise.all([
+    googleConnection().catch(() => null),
+    db().from("doctor_users").select("user_id", { count: "exact", head: true }).eq("doctor_id", id),
+  ]);
+  const url = `${env.appUrl()}/d/${doctor.slug}`;
+
+  return (
+    <>
+      <PageHeader
+        title={doctor.full_name}
+        sub={doctor.specialization}
+        action={<a href={url} target="_blank" rel="noreferrer" className="btn-secondary">View booking page ↗</a>}
+      />
+      {created && (
+        <div className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
+          Doctor created. Next: create their calendar, add a consultation type and weekly hours, then share <b>{url}</b>.
+        </div>
+      )}
+
+      <div className="mb-6 grid gap-4 md:grid-cols-3">
+        <Section title="1. Google calendar" sub="Consultations and Meet links are created here and shared with the doctor.">
+          {doctor.google_calendar_id ? <Badge color="green">Calendar ready</Badge> : <Badge color="amber">Not created</Badge>}
+          {google ? (
+            <ActionForm action={setupDoctorCalendar} className="mt-3">
+              <input type="hidden" name="doctor_id" value={doctor.id} />
+              <Submit className="btn-secondary btn-sm" pendingText="Working…">{doctor.google_calendar_id ? "Re-share with doctor" : "Create calendar"}</Submit>
+            </ActionForm>
+          ) : (
+            <p className="mt-3 text-sm text-slate-500"><Link className="link" href="/admin/settings">Connect Google</Link> first.</p>
+          )}
+        </Section>
+        <Section title="2. Payouts" sub="Doctor's share is sent via Razorpay Route.">
+          {doctor.razorpay_account_id ? <Badge color="green">{doctor.razorpay_account_id}</Badge> : <Badge color="amber">Manual payouts</Badge>}
+          <p className="mt-3 text-sm text-slate-500">Commission: <b>{doctor.commission_bps / 100}%</b>. Edit below.</p>
+        </Section>
+        <Section title="3. Doctor login" sub="Lets the doctor see consultations and write notes.">
+          {(logins.count ?? 0) > 0 ? <Badge color="green">Has login</Badge> : <Badge>No login yet</Badge>}
+          {doctor.can_self_manage && <Badge color="blue">Can edit pricing & hours</Badge>}
+          <ActionForm action={inviteDoctorLogin} className="mt-3">
+            <input type="hidden" name="doctor_id" value={doctor.id} />
+            <Submit className="btn-secondary btn-sm" pendingText="Sending…">{(logins.count ?? 0) > 0 ? "Resend invite" : "Send login invite"}</Submit>
+          </ActionForm>
+        </Section>
+      </div>
+
+      <DoctorScheduleManager doctor={doctor} />
+
+      <div className="mt-6">
+        <Section title="Profile & settings"><DoctorForm doctor={doctor} /></Section>
+      </div>
+    </>
+  );
+}

@@ -1,0 +1,47 @@
+import Link from "next/link";
+import { requireDoctor } from "@/lib/auth";
+import { db, must } from "@/lib/supabase/admin";
+import { env } from "@/lib/env";
+import { formatINR } from "@/lib/money";
+import { BookingsTable } from "@/components/bookings";
+import { PageHeader, Section, Stat } from "@/components/ui";
+
+export default async function DoctorHome({ searchParams }: { searchParams: Promise<{ past?: string }> }) {
+  const v = await requireDoctor();
+  const { past } = await searchParams;
+  const now = new Date().toISOString();
+  const doctor = must(await db().from("doctors").select("slug, full_name").eq("id", v.doctorId).single());
+  let q = db().from("bookings").select("*, patients(full_name, phone), doctors(full_name, timezone)").eq("doctor_id", v.doctorId).limit(200);
+  q = past
+    ? q.in("status", ["confirmed", "completed", "cancelled"]).lt("ends_at", now).order("starts_at", { ascending: false })
+    : q.eq("status", "confirmed").gte("ends_at", now).order("starts_at");
+  const rows = must(await q);
+  const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString();
+  const earned = must(
+    await db().from("bookings").select("doctor_share_paise").eq("doctor_id", v.doctorId).in("status", ["confirmed", "completed"]).gte("paid_at", monthStart),
+  );
+  const link = `${env.appUrl()}/d/${doctor.slug}`;
+
+  return (
+    <>
+      <PageHeader title={`Hello, ${doctor.full_name}`} />
+      <div className="mb-6 grid gap-4 sm:grid-cols-3">
+        <Stat label="Upcoming" value={String(past ? "—" : rows.length)} />
+        <Stat label="Your earnings this month" value={formatINR(earned.reduce((a, r) => a + r.doctor_share_paise, 0))} sub={`${earned.length} consultations`} />
+        <div className="card">
+          <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Your booking link</div>
+          <a className="link mt-1 block break-all text-sm" href={link} target="_blank" rel="noreferrer">{link}</a>
+          <p className="hint">Share it with patients on WhatsApp or your clinic&apos;s Google profile.</p>
+        </div>
+      </div>
+      <Section title={past ? "Past consultations" : "Upcoming consultations"}>
+        <div className="mb-3 flex gap-2 text-sm">
+          <Link href="/doctor" className={past ? "link" : "font-semibold"}>Upcoming</Link>
+          <span className="text-slate-300">|</span>
+          <Link href="/doctor?past=1" className={past ? "font-semibold" : "link"}>Past</Link>
+        </div>
+        <BookingsTable rows={rows} base="/doctor/bookings" />
+      </Section>
+    </>
+  );
+}
