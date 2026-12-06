@@ -12,7 +12,7 @@ export function Shell({
   links: { href: string; label: string }[];
   children: React.ReactNode;
 }) {
-  const name = process.env.NEXT_PUBLIC_PLATFORM_NAME ?? "DocConsult";
+  const name = process.env.NEXT_PUBLIC_PLATFORM_NAME ?? "ConsultNow";
   return (
     <div className="min-h-screen">
       <header className="border-b border-slate-200 bg-white">

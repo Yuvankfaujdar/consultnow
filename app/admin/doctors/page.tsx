@@ -29,7 +29,7 @@ export default async function DoctorsPage() {
                   <td className="space-x-1">
                     {!d.is_active && <Badge color="slate">Inactive</Badge>}
                     {d.google_calendar_id ? <Badge color="green">Calendar</Badge> : <Badge color="amber">No calendar</Badge>}
-                    {d.razorpay_account_id ? <Badge color="green">Payouts</Badge> : <Badge color="amber">Manual payouts</Badge>}
+                    {d.razorpay_account_id || d.payout_upi_id || d.bank_account_number ? <Badge color="green">Payout details</Badge> : <Badge color="amber">No payout details</Badge>}
                   </td>
                   <td className="text-right"><Link className="link" href={`/admin/doctors/${d.id}`}>Manage</Link></td>
                 </tr>

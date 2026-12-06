@@ -5,7 +5,8 @@ import { redirect } from "next/navigation";
 import { assertCanManageDoctor, assertCanSeeBooking, requireAdmin } from "@/lib/auth";
 import { db, must } from "@/lib/supabase/admin";
 import { env } from "@/lib/env";
-import { percentToBps, rupeesToPaise } from "@/lib/money";
+import { formatINR, percentToBps, rupeesToPaise } from "@/lib/money";
+import { recordPayout } from "@/lib/payouts";
 import { zoned } from "@/lib/slots";
 import * as booking from "@/lib/booking";
 import * as gcal from "@/lib/google";
@@ -62,6 +63,10 @@ export async function saveDoctor(_: ActionResult, fd: FormData): Promise<ActionR
       phone: s(fd, "phone") || null,
       timezone: s(fd, "timezone") || "Asia/Kolkata",
       razorpay_account_id: s(fd, "razorpay_account_id") || null,
+      payout_upi_id: s(fd, "payout_upi_id") || null,
+      bank_account_name: s(fd, "bank_account_name") || null,
+      bank_account_number: s(fd, "bank_account_number").replace(/\s/g, "") || null,
+      bank_ifsc: s(fd, "bank_ifsc").toUpperCase() || null,
       commission_bps: percentToBps(s(fd, "commission_percent") || "0"),
       buffer_minutes: n(fd, "buffer_minutes") ?? 5,
       min_notice_minutes: n(fd, "min_notice_minutes") ?? 120,
@@ -72,6 +77,8 @@ export async function saveDoctor(_: ActionResult, fd: FormData): Promise<ActionR
     if (!row.full_name || !row.registration_number || !row.medical_council || !row.email) {
       throw new Error("Name, email, registration number and medical council are required");
     }
+    if (row.bank_ifsc && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(row.bank_ifsc)) throw new Error("IFSC looks like HDFC0001234");
+    if (row.payout_upi_id && !/^[\w.\-]{2,}@[a-zA-Z]{2,}$/.test(row.payout_upi_id)) throw new Error("UPI ID looks like name@okhdfcbank");
     if (row.razorpay_account_id && !/^acc_[A-Za-z0-9]+$/.test(row.razorpay_account_id)) {
       throw new Error("Razorpay linked account id looks like acc_XXXXXXXX");
     }
@@ -323,13 +330,26 @@ export async function retrySetupAction(_: ActionResult, fd: FormData): Promise<A
   });
 }
 
-export async function markPaidManually(_: ActionResult, fd: FormData): Promise<ActionResult> {
+export async function recordPayoutAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
   return run(async () => {
     await requireAdmin();
-    const id = s(fd, "booking_id");
-    must(await db().from("bookings").update({ payout_status: "released" }).eq("id", id).eq("payout_status", "manual"));
-    revalidateBooking(id);
-    return "Marked as paid to the doctor";
+    const ids = s(fd, "booking_ids").split(",").map((x) => x.trim()).filter(Boolean);
+    const method = s(fd, "method") || "bank";
+    if (!["upi", "bank", "cash", "other"].includes(method)) throw new Error("Pick how you paid");
+    const paidOn = s(fd, "paid_on");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(paidOn)) throw new Error("Pick the date you paid");
+    const p = await recordPayout({
+      doctorId: s(fd, "doctor_id"),
+      bookingIds: ids,
+      method,
+      reference: s(fd, "reference"),
+      paidOn,
+      note: s(fd, "note"),
+    });
+    revalidatePath("/admin/payouts");
+    revalidatePath("/admin");
+    revalidatePath("/doctor");
+    return `Recorded ${formatINR(p.amount_paise)} for ${p.booking_count} consultation${p.booking_count === 1 ? "" : "s"}`;
   });
 }
 

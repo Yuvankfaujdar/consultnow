@@ -5,7 +5,6 @@ import { Empty, PayoutBadge, Section, StatusBadge } from "@/components/ui";
 import {
   cancelBookingAction,
   completeBooking,
-  markPaidManually,
   releasePayoutAction,
   retrySetupAction,
   saveNotes,
@@ -159,12 +158,8 @@ export function BookingDetail({
                 <p className="hint">Released automatically after the dispute window if you do nothing.</p>
               </ActionForm>
             )}
-            {viewer === "admin" && b.payout_status === "manual" && live && (
-              <ActionForm action={markPaidManually}>
-                {hidden}
-                <Submit className="btn-secondary w-full">I paid the doctor outside Razorpay</Submit>
-                <p className="hint">This doctor has no Razorpay linked account, so their share wasn&apos;t transferred automatically.</p>
-              </ActionForm>
+            {viewer === "admin" && b.payout_status === "manual" && !b.payout_id && b.refund_status === "none" && (
+              <Link href="/admin/payouts" className="btn-secondary w-full">Pay the doctor from Payouts</Link>
             )}
             {viewer === "admin" && (!b.meet_link && b.status === "confirmed" || (live && ["none", "failed"].includes(b.payout_status)) || b.refund_status === "failed") && (
               <ActionForm action={retrySetupAction}>

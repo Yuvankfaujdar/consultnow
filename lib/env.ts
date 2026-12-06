@@ -6,7 +6,7 @@ function req(name: string) {
 
 export const env = {
   appUrl: () => (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, ""),
-  platformName: () => process.env.NEXT_PUBLIC_PLATFORM_NAME ?? "DocConsult",
+  platformName: () => process.env.NEXT_PUBLIC_PLATFORM_NAME ?? "ConsultNow",
   adminEmails: () =>
     (process.env.ADMIN_EMAILS ?? "")
       .split(",")

@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 export default function Home() {
-  const name = process.env.NEXT_PUBLIC_PLATFORM_NAME ?? "DocConsult";
+  const name = process.env.NEXT_PUBLIC_PLATFORM_NAME ?? "ConsultNow";
   return (
     <div className="min-h-screen bg-gradient-to-b from-brand-50 to-white">
       <header className="mx-auto flex max-w-5xl items-center justify-between px-4 py-5">

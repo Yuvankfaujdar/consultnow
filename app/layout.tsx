@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 
-const name = process.env.NEXT_PUBLIC_PLATFORM_NAME ?? "DocConsult";
+const name = process.env.NEXT_PUBLIC_PLATFORM_NAME ?? "ConsultNow";
 
 export const metadata: Metadata = {
   title: { default: name, template: `%s · ${name}` },

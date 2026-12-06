@@ -58,7 +58,7 @@ const payoutMap: Record<PayoutStatus, [string, keyof typeof tone]> = {
   released: ["Released", "green"],
   reversed: ["Reversed", "red"],
   failed: ["Failed", "red"],
-  manual: ["Pay manually", "amber"],
+  manual: ["To pay", "amber"],
 };
 export function PayoutBadge({ status }: { status: PayoutStatus }) {
   const [label, color] = payoutMap[status];

@@ -53,7 +53,7 @@ export default async function AdminHome() {
         <Stat label="Collected" value={formatINR(sum("amount_paise"))} sub={`${m.length} paid consultations`} />
         <Stat label="Your commission" value={formatINR(sum("platform_fee_paise"))} />
         <Stat label="Doctors' share" value={formatINR(sum("doctor_share_paise"))} />
-        <Stat label="Payouts pending" value={formatINR(pending)} sub="On hold or to pay manually" />
+        <Stat label="Payouts pending" value={formatINR(pending)} sub="See the Payouts page" />
       </div>
       <div className="mt-6">
         <Section title="Upcoming consultations">

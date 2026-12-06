@@ -45,7 +45,13 @@ export function DoctorForm({ doctor }: { doctor?: Doctor }) {
         <F label="Your commission (%)" hint="Kept by you from each payment. The rest goes to the doctor.">
           <input name="commission_percent" inputMode="decimal" className="input" defaultValue={d ? d.commission_bps / 100 : 15} />
         </F>
-        <F label="Razorpay linked account id" hint="From Razorpay → Route → Linked accounts (acc_…). Without it, you pay the doctor manually.">
+        <F label="UPI ID for payouts" hint="Where you send the doctor's share.">
+          <input name="payout_upi_id" className="input" defaultValue={d?.payout_upi_id ?? ""} placeholder="drasharao@okhdfcbank" />
+        </F>
+        <F label="Bank account holder"><input name="bank_account_name" className="input" defaultValue={d?.bank_account_name ?? ""} /></F>
+        <F label="Bank account number"><input name="bank_account_number" className="input" defaultValue={d?.bank_account_number ?? ""} inputMode="numeric" /></F>
+        <F label="IFSC"><input name="bank_ifsc" className="input" defaultValue={d?.bank_ifsc ?? ""} placeholder="HDFC0001234" /></F>
+        <F label="Razorpay Route linked account (optional)" hint="Leave empty to pay this doctor yourself from the Payouts page. Fill it only if you later switch to automatic Razorpay Route payouts.">
           <input name="razorpay_account_id" className="input" defaultValue={d?.razorpay_account_id ?? ""} placeholder="acc_XXXXXXXXXXXX" />
         </F>
       </fieldset>

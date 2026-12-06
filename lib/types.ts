@@ -15,6 +15,10 @@ export type Doctor = {
   timezone: string;
   google_calendar_id: string | null;
   razorpay_account_id: string | null;
+  payout_upi_id: string | null;
+  bank_account_name: string | null;
+  bank_account_number: string | null;
+  bank_ifsc: string | null;
   commission_bps: number;
   buffer_minutes: number;
   min_notice_minutes: number;
@@ -64,6 +68,7 @@ export type Booking = {
   paid_at: string | null;
   payout_status: PayoutStatus;
   razorpay_transfer_id: string | null;
+  payout_id: string | null;
   refund_status: "none" | "processing" | "refunded" | "failed";
   razorpay_refund_id: string | null;
   google_event_id: string | null;
@@ -82,6 +87,20 @@ export type Patient = {
   phone: string;
   age: number | null;
   gender: string | null;
+};
+
+export type DoctorPayout = {
+  id: string;
+  doctor_id: string;
+  amount_paise: number;
+  booking_count: number;
+  period_from: string;
+  period_to: string;
+  method: "upi" | "bank" | "cash" | "other";
+  reference: string;
+  paid_on: string;
+  note: string;
+  created_at: string;
 };
 
 export const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];

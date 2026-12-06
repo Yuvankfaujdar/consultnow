@@ -1,7 +1,7 @@
--- DocConsult: initial schema
+-- ConsultNow: initial schema
 -- Money is stored in paise (integer). Times are timestamptz (UTC); doctor timezone is per doctor.
 
-create extension if not exists btree_gist;
+create extension if not exists btree_gist with schema extensions;
 
 -- ---------------------------------------------------------------------------
 -- Doctors
@@ -187,7 +187,9 @@ create table public.app_settings (
 -- updated_at triggers
 -- ---------------------------------------------------------------------------
 create or replace function public.touch_updated_at() returns trigger
-language plpgsql as $$
+language plpgsql
+set search_path = ''
+as $$
 begin
   new.updated_at = now();
   return new;

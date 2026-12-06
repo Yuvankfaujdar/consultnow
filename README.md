@@ -1,4 +1,4 @@
-# DocConsult
+# ConsultNow
 
 An online consultation platform you can offer to individual doctors.
 
@@ -8,12 +8,15 @@ An online consultation platform you can offer to individual doctors.
 
 ## How the money moves
 
-1. The patient pays **your** Razorpay account (Orders API + Checkout).
-2. Once the payment is captured, the doctor's share (the price minus your commission) is moved to the doctor's **Razorpay Route linked account**, *on hold*.
-3. A set time after the consultation (`PAYOUT_HOLD_HOURS`, 24 hours by default), a daily job releases the hold and Razorpay settles the money to the doctor's bank. You can release it earlier, or cancel and refund the patient (which pulls back the doctor's transfer automatically).
-4. If a doctor has no linked account yet, their share is marked **"Pay manually"**. You pay them outside the app and click "I paid the doctor".
+1. The patient pays into **your** Razorpay account (Orders API + Checkout).
+2. Each payment is split on paper into your commission and the doctor's share. Your commission is set per doctor.
+3. The doctor's share becomes payable `PAYOUT_HOLD_HOURS` (24 by default) after the consultation ends, which leaves time to deal with a complaint or refund.
+4. On the **Payouts** page you see what each doctor is owed, with their UPI ID or bank details. Pay them daily or weekly by UPI or bank transfer, then click **Mark as paid** and enter the UTR. Consultations can never be paid twice, and the doctor sees the payment in their panel. **Download CSV for bank** gives you a file for bulk transfers.
+5. If you cancel and refund a consultation before paying the doctor, it drops off what you owe them.
 
-Using Route matters legally: in India, holding customers' money and paying it out to third parties yourself requires an RBI payment aggregator licence. With Route, Razorpay does the splitting.
+*Optional, later:* Razorpay Route can pay doctors automatically. Add a doctor's linked account id (`acc_…`) on their page and their shares go through Route instead.
+
+**Check with your CA or a lawyer:** collecting money for doctors and paying it on to them can count as payment aggregation under RBI rules. The usual alternative is to sell the consultations as your own service and pay doctors as your service providers, which has GST and TDS consequences. Get advice on which structure fits before you go live.
 
 ## Pricing options
 
@@ -51,7 +54,7 @@ Only you ever sign in to Google, so the app doesn't need Google's verification r
 1. API keys (start with **test mode**).
 2. Webhooks → URL `https://YOUR-APP/api/razorpay/webhook`, events `payment.authorized`, `payment.captured`, `order.paid` → copy the secret.
 3. Payment capture → automatic.
-4. Ask Razorpay support to enable **Route**. For each doctor, add a Linked Account with their bank and KYC details and note the `acc_…` id.
+4. Add each doctor's UPI ID or bank details on their page in the admin panel, so you know where to send their payouts.
 
 ### 4. Deploy to Vercel
 1. Push this folder to a GitHub repo and import it into Vercel.
@@ -60,7 +63,7 @@ Only you ever sign in to Google, so the app doesn't need Google's verification r
 
 ### 5. First run
 1. Open `/login`, sign in, then go to **Settings → Connect Google account**. You'll see Google's "unverified app" warning; click *Advanced → Go to app*.
-2. **Doctors → Add doctor**: fill in the profile (the registration number is shown to patients, as India's telemedicine guidelines require), your commission and the Razorpay `acc_…` id.
+2. **Doctors → Add doctor**: fill in the profile (the registration number is shown to patients, as India's telemedicine guidelines require), your commission and their UPI or bank details for payouts.
 3. On the doctor's page: **Create calendar**, add a **consultation type**, set **weekly hours**, then **Send login invite**.
 4. Open the doctor's booking link and make a test booking with Razorpay test card `4111 1111 1111 1111` or UPI `success@razorpay`.
 

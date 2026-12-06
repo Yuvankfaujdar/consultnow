@@ -46,8 +46,14 @@ export default async function DoctorPage({ params, searchParams }: { params: Pro
             <p className="mt-3 text-sm text-slate-500"><Link className="link" href="/admin/settings">Connect Google</Link> first.</p>
           )}
         </Section>
-        <Section title="2. Payouts" sub="Doctor's share is sent via Razorpay Route.">
-          {doctor.razorpay_account_id ? <Badge color="green">{doctor.razorpay_account_id}</Badge> : <Badge color="amber">Manual payouts</Badge>}
+        <Section title="2. Payouts" sub={doctor.razorpay_account_id ? "Automatic, through Razorpay Route." : "You pay this doctor yourself from the Payouts page."}>
+          {doctor.razorpay_account_id ? (
+            <Badge color="green">Route {doctor.razorpay_account_id}</Badge>
+          ) : doctor.payout_upi_id || doctor.bank_account_number ? (
+            <Badge color="green">{doctor.payout_upi_id ? `UPI ${doctor.payout_upi_id}` : "Bank details added"}</Badge>
+          ) : (
+            <Badge color="amber">Add UPI or bank details below</Badge>
+          )}
           <p className="mt-3 text-sm text-slate-500">Commission: <b>{doctor.commission_bps / 100}%</b>. Edit below.</p>
         </Section>
         <Section title="3. Doctor login" sub="Lets the doctor see consultations and write notes.">

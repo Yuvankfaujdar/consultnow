@@ -439,16 +439,18 @@ export async function refundBooking(bookingId: string) {
       .not("razorpay_payment_id", "is", null)
       .not("payout_status", "in", "(released,processing)")
       .or(`refund_status.in.(none,failed),and(refund_status.eq.processing,updated_at.lt.${staleIso()})`)
-      .select("razorpay_payment_id, razorpay_transfer_id"),
-  ) as { razorpay_payment_id: string; razorpay_transfer_id: string | null }[];
+      .select("razorpay_payment_id, razorpay_transfer_id, payout_status"),
+  ) as { razorpay_payment_id: string; razorpay_transfer_id: string | null; payout_status: string }[];
   if (!claim.length) return;
   const { razorpay_payment_id: paymentId, razorpay_transfer_id: transferId } = claim[0];
+  // Refunded: nothing is owed to the doctor any more.
+  const payoutAfterRefund = transferId ? { payout_status: "reversed" } : claim[0].payout_status === "manual" ? { payout_status: "none" } : {};
   try {
     const r = await rzp.refundPayment(paymentId, { booking_id: bookingId });
     must(
       await db()
         .from("bookings")
-        .update({ refund_status: "refunded", razorpay_refund_id: r.id, ...(transferId ? { payout_status: "reversed" } : {}) })
+        .update({ refund_status: "refunded", razorpay_refund_id: r.id, ...payoutAfterRefund })
         .eq("id", bookingId),
     );
   } catch (e) {
@@ -457,7 +459,7 @@ export async function refundBooking(bookingId: string) {
     const done = p?.status === "refunded";
     await db()
       .from("bookings")
-      .update({ refund_status: done ? "refunded" : "failed", ...(done && transferId ? { payout_status: "reversed" } : {}) })
+      .update({ refund_status: done ? "refunded" : "failed", ...(done ? payoutAfterRefund : {}) })
       .eq("id", bookingId);
     if (!done) throw new Error(`Refund failed: ${(e as Error).message}. It will be retried daily.`);
   }
@@ -502,7 +504,7 @@ export async function cancelBooking(bookingId: string, reason: string, refund: b
   const { b, doctor } = await loadFull(bookingId);
   if (!["pending_payment", "confirmed"].includes(b.status)) throw new BusinessError("This booking can't be cancelled");
   if (refund && b.payout_status === "released") {
-    throw new BusinessError("The doctor's share was already released. Refund it from the Razorpay dashboard.");
+    throw new BusinessError("The doctor has already been paid for this consultation. Refund the patient from the Razorpay dashboard and recover the amount from the doctor.");
   }
   if (refund && b.payout_status === "processing") {
     throw new BusinessError("A payout for this consultation is being processed. Try again in a few minutes.");

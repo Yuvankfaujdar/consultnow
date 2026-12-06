@@ -54,7 +54,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
           </details>
         </Section>
 
-        <Section title="Razorpay" sub="Patients pay you; each doctor's share is moved to their linked account with Razorpay Route.">
+        <Section title="Razorpay" sub="Patients pay into your Razorpay account. You pay each doctor's share yourself from the Payouts page.">
           <ul className="space-y-2 text-sm">
             <Check ok={cfg.razorpay}>API keys {cfg.razorpay && (cfg.razorpayLive ? <Badge color="green">Live mode</Badge> : <Badge color="amber">Test mode</Badge>)}</Check>
             <Check ok={cfg.razorpayWebhook}>Webhook secret</Check>
@@ -64,9 +64,9 @@ export default async function Settings({ searchParams }: { searchParams: Promise
             <ol className="mt-2 list-decimal space-y-1 pl-5">
               <li>Dashboard → Account &amp; Settings → API keys: put the key id and secret in RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET.</li>
               <li>Webhooks → Add: URL <code className="rounded bg-slate-100 px-1">{app}/api/razorpay/webhook</code>, events <b>payment.authorized</b>, <b>payment.captured</b>, <b>order.paid</b>. Copy its secret into RAZORPAY_WEBHOOK_SECRET.</li>
-              <li>Payment capture: set to <b>automatic</b> so doctor transfers can happen right away.</li>
-              <li>Ask Razorpay to enable <b>Route</b>. For each doctor, create a Linked Account (their bank details and KYC) and paste its <code>acc_…</code> id on the doctor page.</li>
-              <li>The doctor&apos;s share stays on hold until {env.payoutHoldHours()} hours after the consultation, then a daily job releases it. You can release or refund earlier from the consultation page.</li>
+              <li>Payment capture: set to <b>automatic</b>.</li>
+              <li>Doctors&apos; shares become payable {env.payoutHoldHours()} hours after each consultation (change with PAYOUT_HOLD_HOURS). Pay them by UPI or bank transfer, daily or weekly, then record each payment on the Payouts page.</li>
+              <li>Optional, later: Razorpay Route can pay doctors automatically. Add a doctor&apos;s <code>acc_…</code> id on their page and their payouts switch to Route.</li>
             </ol>
           </details>
         </Section>

@@ -4,6 +4,8 @@ import { db, must } from "@/lib/supabase/admin";
 import { env } from "@/lib/env";
 import { formatINR } from "@/lib/money";
 import { BookingsTable } from "@/components/bookings";
+import { doctorDues, payoutHistory } from "@/lib/payouts";
+import { formatInTimeZone } from "date-fns-tz";
 import { PageHeader, Section, Stat } from "@/components/ui";
 
 export default async function DoctorHome({ searchParams }: { searchParams: Promise<{ past?: string }> }) {
@@ -21,6 +23,8 @@ export default async function DoctorHome({ searchParams }: { searchParams: Promi
     await db().from("bookings").select("doctor_share_paise").eq("doctor_id", v.doctorId).in("status", ["confirmed", "completed"]).gte("paid_at", monthStart),
   );
   const link = `${env.appUrl()}/d/${doctor.slug}`;
+  const [dues, payouts] = await Promise.all([doctorDues(v.doctorId), payoutHistory(v.doctorId, 10)]);
+  const owed = dues[0] ? dues[0].duePaise + dues[0].upcomingPaise : 0;
 
   return (
     <>
@@ -42,6 +46,30 @@ export default async function DoctorHome({ searchParams }: { searchParams: Promi
         </div>
         <BookingsTable rows={rows} base="/doctor/bookings" />
       </Section>
+      <div className="mt-6">
+        <Section title="Your payouts" sub={`Not yet paid to you: ${formatINR(owed)}`}>
+          {payouts.length === 0 ? (
+            <p className="text-sm text-slate-500">No payouts yet.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="table">
+                <thead><tr><th>Paid on</th><th>Consultations</th><th>Method</th><th>Reference</th><th className="text-right">Amount</th></tr></thead>
+                <tbody>
+                  {payouts.map((p) => (
+                    <tr key={p.id}>
+                      <td>{formatInTimeZone(new Date(`${p.paid_on}T12:00:00Z`), "UTC", "d MMM yyyy")}</td>
+                      <td>{p.booking_count}</td>
+                      <td className="uppercase">{p.method}</td>
+                      <td><code className="text-xs">{p.reference || "—"}</code></td>
+                      <td className="text-right font-medium tabular-nums">{formatINR(p.amount_paise)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Section>
+      </div>
     </>
   );
 }
