@@ -37,6 +37,10 @@ Ask Claude "What are the open points?" to get this list. Last updated: 10 Dec 20
 - [ ] **Live payments: get the ConsultNow site approved in Razorpay.** Your approved site is
       ultraflex.in. Add the ConsultNow site (needs the policy pages below), then create live keys
       and a live webhook and swap them into Vercel.
+- [ ] **Buy your own domain** (e.g. consultnow.in) and connect it to Vercel. Needed for Razorpay
+      website approval, for publishing the Google app, and for sending email from your own address.
+- [ ] **Ask Razorpay support about the business category.** Your account is verified for UltraFlex;
+      ask whether online medical consultations can run under it or need separate business details.
 - [ ] **Website policies for Razorpay approval.** Terms, privacy, refund/cancellation and contact pages.
       Send Claude your business name, address and support email and they'll be added.
 - [ ] **Legal / tax structure.** Collecting patients' money and paying doctors may count as payment

@@ -38,6 +38,10 @@ export default async function DoctorHome({ searchParams }: { searchParams: Promi
           <p className="hint">Share it with patients on WhatsApp or your clinic&apos;s Google profile.</p>
         </div>
       </div>
+      <p className="mb-6 rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-900">
+        <b>See bookings in Google Calendar:</b> open the email from Google titled “… has shared a calendar with you” and click <b>Add this calendar</b>.
+        All your consultations will then appear there with their Meet links. They’re always listed here too.
+      </p>
       <Section title={past ? "Past consultations" : "Upcoming consultations"}>
         <div className="mb-3 flex gap-2 text-sm">
           <Link href="/doctor" className={past ? "link" : "font-semibold"}>Upcoming</Link>

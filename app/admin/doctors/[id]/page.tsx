@@ -36,7 +36,7 @@ export default async function DoctorPage({ params, searchParams }: { params: Pro
       )}
 
       <div className="mb-6 grid gap-4 md:grid-cols-3">
-        <Section title="1. Google calendar" sub="Consultations and Meet links are created here and shared with the doctor.">
+        <Section title="1. Google calendar" sub="Consultations and Meet links are created here and shared with the doctor. Ask the doctor to click “Add this calendar” in Google’s sharing email, or the calendar won’t appear in their Google Calendar.">
           {doctor.google_calendar_id ? <Badge color="green">Calendar ready</Badge> : <Badge color="amber">Not created</Badge>}
           {google ? (
             <ActionForm action={setupDoctorCalendar} className="mt-3">
