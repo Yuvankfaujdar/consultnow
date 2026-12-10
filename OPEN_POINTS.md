@@ -14,10 +14,16 @@ Ask Claude "What are the open points?" to get this list. Last updated: 10 Dec 20
       (consultnow-2sll → Settings → Environment Variables), then Redeploy. Pay won't open without them.
 - [ ] **Razorpay webhook.** After the keys: add the webhook (URL and events are on Admin → Settings)
       and put its secret in `RAZORPAY_WEBHOOK_SECRET`.
-- [ ] **Google connection (Meet links + calendars).** Follow "One-time Google Cloud setup" on
-      Admin → Settings, add `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` in Vercel, redeploy,
-      then click Connect Google account. Use the ConsultNow Google account that will own the
-      doctors' calendars.
+- [ ] **Google connection (Meet links + calendars).** Done: Google Cloud project "Consult Now"
+      (consult-now-517317) with Calendar + Meet APIs, consent screen, OAuth client "ConsultNow web",
+      `GOOGLE_CLIENT_ID` in Vercel. Left: paste `GOOGLE_CLIENT_SECRET` into Vercel, redeploy,
+      then Admin → Settings → Connect Google account.
+- [ ] **Publish the Google app.** It's in Testing mode, so the Google connection expires every
+      7 days (reconnect from Admin → Settings). To publish: add a home page, privacy policy and
+      terms on your own domain in Google Cloud → Google Auth Platform → Branding, then Audience →
+      Publish app. Only test users (yuvankfaujdar@gmail.com) can connect until then; add the
+      ConsultNow Google account under Audience → Test users if it's a different address.
+- [ ] **Delete the extra Google Cloud project "ConsultNow"** (created by mistake, empty).
 - [ ] **Website policies for Razorpay approval.** Terms, privacy, refund/cancellation and contact pages.
       Send Claude your business name, address and support email and they'll be added.
 - [ ] **Legal / tax structure.** Collecting patients' money and paying doctors may count as payment
