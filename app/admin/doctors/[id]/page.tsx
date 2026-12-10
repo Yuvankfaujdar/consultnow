@@ -7,6 +7,7 @@ import { ActionForm, Submit } from "@/components/ActionForm";
 import { DoctorForm } from "@/components/DoctorForm";
 import { TempPasswordForm } from "@/components/TempPasswordForm";
 import { DoctorScheduleManager } from "@/components/manage";
+import { StaffManager } from "@/components/StaffManager";
 import { Badge, PageHeader, Section } from "@/components/ui";
 import { inviteDoctorLogin, setupDoctorCalendar } from "@/app/actions";
 import type { Doctor } from "@/lib/types";
@@ -18,7 +19,7 @@ export default async function DoctorPage({ params, searchParams }: { params: Pro
   if (!doctor) notFound();
   const [google, logins] = await Promise.all([
     googleConnection().catch(() => null),
-    db().from("doctor_users").select("user_id", { count: "exact", head: true }).eq("doctor_id", id),
+    db().from("doctor_users").select("user_id", { count: "exact", head: true }).eq("doctor_id", id).eq("role", "owner"),
   ]);
   const url = `${env.appUrl()}/d/${doctor.slug}`;
 
@@ -69,6 +70,10 @@ export default async function DoctorPage({ params, searchParams }: { params: Pro
       </div>
 
       <DoctorScheduleManager doctor={doctor} />
+
+      <div className="mt-6">
+        <StaffManager doctorId={doctor.id} doctorName={doctor.full_name} />
+      </div>
 
       <div className="mt-6">
         <Section title="Profile & settings"><DoctorForm doctor={doctor} /></Section>

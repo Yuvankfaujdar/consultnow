@@ -2,7 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { assertCanManageDoctor, assertCanSeeBooking, requireAdmin } from "@/lib/auth";
+import {
+  assertCanActOnBooking,
+  assertCanManageDoctor,
+  assertCanManageStaff,
+  assertCanSeeBooking,
+  requireAdmin,
+  requireAdminOwner,
+} from "@/lib/auth";
 import { db, must } from "@/lib/supabase/admin";
 import { env } from "@/lib/env";
 import { formatINR, percentToBps, rupeesToPaise } from "@/lib/money";
@@ -127,9 +134,12 @@ export async function inviteDoctorLogin(_: ActionResult, fd: FormData): Promise<
         if (data.users.length < 200) break;
       }
       if (!userId) throw new Error(inv.error.message);
+      if (await isTeamLogin(userId)) {
+        throw new Error("This email already belongs to clinic staff or an admin team member. Give the doctor a different email.");
+      }
       await db().auth.resetPasswordForEmail(doctor.email, { redirectTo });
     }
-    must(await db().from("doctor_users").upsert({ user_id: userId!, doctor_id: doctor.id }));
+    must(await db().from("doctor_users").upsert({ user_id: userId!, doctor_id: doctor.id, role: "owner", email: doctor.email }));
     return `Login invite sent to ${doctor.email}`;
   });
 }
@@ -161,6 +171,9 @@ export async function setTemporaryPassword(_: ActionResult, fd: FormData): Promi
     }
     const meta = { must_change_password: true };
     let userId = await findAuthUserId(email);
+    if (userId && (await isTeamLogin(userId))) {
+      throw new Error("This email already belongs to clinic staff or an admin team member. Give the doctor a different email.");
+    }
     if (userId) {
       const r = await db().auth.admin.updateUserById(userId, { password, email_confirm: true, user_metadata: meta });
       if (r.error) throw new Error(r.error.message);
@@ -171,7 +184,7 @@ export async function setTemporaryPassword(_: ActionResult, fd: FormData): Promi
     }
     // One login belongs to one doctor.
     must(await db().from("doctor_users").delete().eq("user_id", userId));
-    must(await db().from("doctor_users").insert({ user_id: userId, doctor_id: doctor.id }));
+    must(await db().from("doctor_users").insert({ user_id: userId, doctor_id: doctor.id, role: "owner", email }));
     revalidatePath(`/admin/doctors/${doctor.id}`);
     return `Login ready. The doctor signs in at ${env.appUrl()}/login with ${email} and this temporary password, then chooses their own.`;
   });
@@ -297,9 +310,10 @@ export async function deleteTimeOff(_: ActionResult, fd: FormData): Promise<Acti
 // Bookings
 // ---------------------------------------------------------------------------
 
-async function loadBookingFor(fd: FormData) {
+/** strict: notes, cancellations and refunds are for the doctor and admins, not clinic staff. */
+async function loadBookingFor(fd: FormData, strict = false) {
   const b = must(await db().from("bookings").select("*").eq("id", s(fd, "booking_id")).single()) as Booking;
-  const viewer = await assertCanSeeBooking(b.doctor_id);
+  const viewer = strict ? await assertCanActOnBooking(b.doctor_id) : await assertCanSeeBooking(b.doctor_id);
   return { b, viewer };
 }
 
@@ -312,7 +326,7 @@ function revalidateBooking(id: string) {
 
 export async function saveNotes(_: ActionResult, fd: FormData): Promise<ActionResult> {
   return run(async () => {
-    const { b } = await loadBookingFor(fd);
+    const { b } = await loadBookingFor(fd, true);
     must(
       await db().from("bookings").update({ doctor_notes: s(fd, "doctor_notes"), prescription: s(fd, "prescription") }).eq("id", b.id),
     );
@@ -332,7 +346,7 @@ export async function completeBooking(_: ActionResult, fd: FormData): Promise<Ac
 
 export async function cancelBookingAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
   return run(async () => {
-    const { b, viewer } = await loadBookingFor(fd);
+    const { b, viewer } = await loadBookingFor(fd, true);
     const reason = s(fd, "reason");
     if (!reason) throw new Error("Add a short reason; the patient will see it");
     // Doctors always refund. Only the admin can cancel without a refund (e.g. patient no-show).
@@ -406,5 +420,111 @@ export async function disconnectGoogleAction(_: ActionResult): Promise<ActionRes
     await gcal.disconnectGoogle();
     revalidatePath("/admin/settings");
     return "Google disconnected";
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Clinic staff (doctor or admin) and admin team members (main admin only)
+// ---------------------------------------------------------------------------
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** True when the login is clinic staff or an admin team member. */
+async function isTeamLogin(userId: string) {
+  const [staff, member] = await Promise.all([
+    db().from("doctor_users").select("user_id").eq("user_id", userId).eq("role", "staff").maybeSingle(),
+    db().from("admin_users").select("user_id").eq("user_id", userId).maybeSingle(),
+  ]);
+  return Boolean(must(staff) || must(member));
+}
+
+/**
+ * Creates a new login with a temporary password (no email sent). An existing login is
+ * reused only if it isn't linked to anything yet and the caller is an admin, so a doctor
+ * can never take over someone else's account by "adding" their email.
+ */
+async function createTeamLogin(email: string, password: string, byAdmin: boolean) {
+  if (!EMAIL_RE.test(email)) throw new Error("Enter a valid email");
+  if (password.length < 8) throw new Error("Use at least 8 characters for the temporary password");
+  if (env.adminEmails().includes(email)) throw new Error("That email is a main admin");
+  const meta = { must_change_password: true };
+  const existing = await findAuthUserId(email);
+  if (existing) {
+    const [doc, member] = await Promise.all([
+      db().from("doctor_users").select("user_id").eq("user_id", existing).maybeSingle(),
+      db().from("admin_users").select("user_id").eq("user_id", existing).maybeSingle(),
+    ]);
+    if (must(doc) || must(member)) throw new Error("This email already has a ConsultNow login. Use a different email.");
+    if (!byAdmin) throw new Error("This email already has an account. Ask the ConsultNow admin to add this person.");
+    const r = await db().auth.admin.updateUserById(existing, { password, email_confirm: true, user_metadata: meta });
+    if (r.error) throw new Error(r.error.message);
+    return existing;
+  }
+  const r = await db().auth.admin.createUser({ email, password, email_confirm: true, user_metadata: meta });
+  if (r.error) throw new Error(r.error.message);
+  return r.data.user.id;
+}
+
+/** Removes the login completely, so it can't sign in again or be re-used by accident. */
+async function deleteLogin(userId: string) {
+  const r = await db().auth.admin.deleteUser(userId);
+  if (r.error && !/not.?found/i.test(r.error.message)) throw new Error(r.error.message);
+}
+
+export async function addStaff(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  return run(async () => {
+    const doctorId = s(fd, "doctor_id");
+    const v = await assertCanManageStaff(doctorId);
+    const name = s(fd, "full_name");
+    const email = s(fd, "email").toLowerCase();
+    if (!name) throw new Error("Add the staff member's name");
+    const userId = await createTeamLogin(email, String(fd.get("temp_password") ?? ""), v.kind === "admin");
+    must(await db().from("doctor_users").insert({ user_id: userId, doctor_id: doctorId, role: "staff", full_name: name, email, added_by: v.userId }));
+    revalidatePath("/doctor/staff");
+    revalidatePath(`/admin/doctors/${doctorId}`);
+    return `${name} can now sign in at ${env.appUrl()}/login with ${email} and the temporary password, then choose their own.`;
+  });
+}
+
+export async function removeStaff(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  return run(async () => {
+    const doctorId = s(fd, "doctor_id");
+    await assertCanManageStaff(doctorId);
+    const userId = s(fd, "user_id");
+    // Only staff rows: the doctor's own login can never be removed from here.
+    const row = must(await db().from("doctor_users").select("user_id, full_name").eq("user_id", userId).eq("doctor_id", doctorId).eq("role", "staff").maybeSingle());
+    if (!row) throw new Error("Staff member not found");
+    must(await db().from("doctor_users").delete().eq("user_id", userId).eq("role", "staff"));
+    await deleteLogin(userId);
+    revalidatePath("/doctor/staff");
+    revalidatePath(`/admin/doctors/${doctorId}`);
+    return `${row.full_name || "Staff member"} removed`;
+  });
+}
+
+export async function addAdminMember(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  return run(async () => {
+    const v = await requireAdminOwner();
+    const name = s(fd, "full_name");
+    const email = s(fd, "email").toLowerCase();
+    if (!name) throw new Error("Add the member's name");
+    const userId = await createTeamLogin(email, String(fd.get("temp_password") ?? ""), true);
+    must(await db().from("admin_users").insert({ user_id: userId, email, full_name: name, added_by: v.userId }));
+    revalidatePath("/admin/team");
+    return `${name} can now sign in at ${env.appUrl()}/login with ${email} and the temporary password, then choose their own.`;
+  });
+}
+
+export async function removeAdminMember(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  return run(async () => {
+    const v = await requireAdminOwner();
+    const userId = s(fd, "user_id");
+    if (userId === v.userId) throw new Error("You can't remove yourself");
+    const row = must(await db().from("admin_users").select("user_id, full_name").eq("user_id", userId).maybeSingle());
+    if (!row) throw new Error("Member not found");
+    must(await db().from("admin_users").delete().eq("user_id", userId));
+    await deleteLogin(userId);
+    revalidatePath("/admin/team");
+    return `${row.full_name || "Member"} removed`;
   });
 }

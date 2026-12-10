@@ -15,7 +15,7 @@ import type { Booking, Doctor, Patient } from "@/lib/types";
 
 type Row = Booking & { doctors: Pick<Doctor, "full_name" | "timezone"> | null };
 
-export function BookingsTable({ rows, base, showDoctor }: { rows: Row[]; base: string; showDoctor?: boolean }) {
+export function BookingsTable({ rows, base, showDoctor, hideMoney }: { rows: Row[]; base: string; showDoctor?: boolean; hideMoney?: boolean }) {
   if (!rows.length) return <Empty>No consultations here yet.</Empty>;
   return (
     <div className="overflow-x-auto">
@@ -26,7 +26,7 @@ export function BookingsTable({ rows, base, showDoctor }: { rows: Row[]; base: s
             <th>Patient</th>
             {showDoctor && <th>Doctor</th>}
             <th>Consultation</th>
-            <th className="text-right">Amount</th>
+            {!hideMoney && <th className="text-right">Amount</th>}
             <th>Status</th>
             {showDoctor && <th>Payout</th>}
             <th />
@@ -47,7 +47,7 @@ export function BookingsTable({ rows, base, showDoctor }: { rows: Row[]; base: s
                 </td>
                 {showDoctor && <td>{b.doctors?.full_name}</td>}
                 <td>{b.type_name}</td>
-                <td className="text-right tabular-nums">{formatINR(b.amount_paise)}</td>
+                {!hideMoney && <td className="text-right tabular-nums">{formatINR(b.amount_paise)}</td>}
                 <td><StatusBadge status={b.status} /></td>
                 {showDoctor && <td><PayoutBadge status={b.payout_status} /></td>}
                 <td className="text-right">
@@ -71,7 +71,8 @@ export function BookingDetail({
   b: Booking;
   doctor: Doctor;
   patient: Patient;
-  viewer: "admin" | "doctor";
+  /** staff: clinic staff. No payment details, notes or cancelling. */
+  viewer: "admin" | "doctor" | "staff";
 }) {
   const tz = doctor.timezone;
   const live = b.status === "confirmed" || b.status === "completed";
@@ -113,7 +114,7 @@ export function BookingDetail({
           </dl>
         </Section>
 
-        {live && (
+        {live && viewer !== "staff" && (
           <Section title="Clinical notes" sub="Visible only to the doctor and the platform admin.">
             <ActionForm action={saveNotes} className="space-y-4">
               {hidden}
@@ -132,6 +133,7 @@ export function BookingDetail({
       </div>
 
       <div className="space-y-6">
+        {viewer !== "staff" && (
         <Section title="Payment">
           <dl className="space-y-2 text-sm">
             <Row k="Patient paid" v={formatINR(b.amount_paise)} strong />
@@ -142,6 +144,7 @@ export function BookingDetail({
             {viewer === "admin" && b.razorpay_payment_id && <Row k="Payment id" v={<code className="text-xs">{b.razorpay_payment_id}</code>} />}
           </dl>
         </Section>
+        )}
 
         <Section title="Actions">
           <div className="space-y-4">
@@ -167,7 +170,10 @@ export function BookingDetail({
                 <Submit className="btn-secondary w-full" pendingText="Retrying…">Retry Meet link / transfer</Submit>
               </ActionForm>
             )}
-            {(b.status === "confirmed" || b.status === "pending_payment") && (
+            {viewer === "staff" && b.status === "confirmed" && (
+              <p className="hint">To cancel or change this consultation, ask the doctor.</p>
+            )}
+            {viewer !== "staff" && (b.status === "confirmed" || b.status === "pending_payment") && (
               <ActionForm action={cancelBookingAction} confirm="Cancel this consultation? The patient will get a cancellation email." className="space-y-2 border-t border-slate-100 pt-4">
                 {hidden}
                 <label className="label">Cancel consultation</label>

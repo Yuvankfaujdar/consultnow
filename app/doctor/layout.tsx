@@ -7,5 +7,6 @@ export default async function DoctorLayout({ children }: { children: React.React
   const v = await requireDoctor();
   const links = [{ href: "/doctor", label: "Consultations" }];
   if (v.canSelfManage) links.push({ href: "/doctor/settings", label: "Pricing & hours" });
-  return <Shell area="Doctor" email={v.email} links={links}>{children}</Shell>;
+  if (v.role === "owner") links.push({ href: "/doctor/staff", label: "Staff" });
+  return <Shell area={v.role === "staff" ? "Clinic staff" : "Doctor"} email={v.email} links={links}>{children}</Shell>;
 }
