@@ -24,6 +24,19 @@ Ask Claude "What are the open points?" to get this list. Last updated: 10 Dec 20
       Publish app. Only test users (yuvankfaujdar@gmail.com) can connect until then; add the
       ConsultNow Google account under Audience → Test users if it's a different address.
 - [ ] **Delete the extra Google Cloud project "ConsultNow"** (created by mistake, empty).
+- [ ] **Reduce the risk of the Razorpay key having no IP whitelist.** The test key was created
+      without one because Vercel's servers don't have fixed IP addresses, so anyone holding both the
+      key ID and secret could use them from anywhere (create orders, refunds). Options to decide on
+      before the live key:
+      1. Give the app fixed outgoing IPs: Vercel offers static IPs on paid plans (check current
+         plan and price), or send Razorpay calls through a small server with a fixed IP. Then
+         whitelist those IPs in Razorpay.
+      2. Whatever you choose, also: keep the secret only in Vercel (marked Secret), turn on
+         two-factor login for Razorpay, Vercel and GitHub, give as few people as possible access to
+         those accounts, set up Razorpay email alerts, and rotate the key if anyone who had access leaves.
+- [ ] **Live payments: get the ConsultNow site approved in Razorpay.** Your approved site is
+      ultraflex.in. Add the ConsultNow site (needs the policy pages below), then create live keys
+      and a live webhook and swap them into Vercel.
 - [ ] **Website policies for Razorpay approval.** Terms, privacy, refund/cancellation and contact pages.
       Send Claude your business name, address and support email and they'll be added.
 - [ ] **Legal / tax structure.** Collecting patients' money and paying doctors may count as payment
