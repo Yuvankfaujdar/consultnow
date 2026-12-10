@@ -6,6 +6,8 @@ import { formatInTimeZone } from "date-fns-tz";
 import { addDays, todayIn } from "@/lib/slots";
 import { formatINR } from "@/lib/money";
 import { minuteOptions, quote, describePrice, type ConsultationType } from "@/lib/pricing";
+import { Spinner } from "@/components/Spinner";
+import { startNavProgress } from "@/components/NavProgress";
 
 type Props = {
   doctor: { id: string; full_name: string; timezone: string; booking_window_days: number };
@@ -46,6 +48,7 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
   const [loadErr, setLoadErr] = useState("");
   const [step, setStep] = useState<"time" | "details">("time");
   const [busy, setBusy] = useState(false);
+  const [busyLabel, setBusyLabel] = useState("Opening payment…");
   const [err, setErr] = useState("");
   const [form, setForm] = useState({ fullName: "", email: "", phone: "", age: "", gender: "", reason: "", consent: false });
 
@@ -82,6 +85,7 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
     if (!slot || !type) return;
     setErr("");
     if (!form.consent) return setErr("Please tick the consent box to continue");
+    setBusyLabel("Holding your slot…");
     setBusy(true);
     try {
       const res = await fetch("/api/public/book", {
@@ -105,9 +109,13 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
       });
       const j = await res.json();
       if (!res.ok) throw new Error(j.error ?? "Could not book");
-      if (j.free) return router.push(`/b/${j.token}`);
+      if (j.free) {
+        startNavProgress();
+        return router.push(`/b/${j.token}`);
+      }
 
       if (!(await loadRazorpay()) || !window.Razorpay) throw new Error("Couldn't load the payment window. Check your connection.");
+      setBusyLabel("Opening payment…");
       const c = j.checkout;
       const rzp = new window.Razorpay({
         key: c.key,
@@ -119,7 +127,9 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
         prefill: c.prefill,
         theme: { color: "#0e8a6b" },
         handler: async (r: Record<string, string>) => {
+          setBusyLabel("Confirming payment…");
           setBusy(true);
+          startNavProgress();
           await fetch("/api/public/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(r) }).catch(() => null);
           router.push(`/b/${j.token}`);
         },
@@ -277,7 +287,11 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
           </label>
           {err && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{err}</p>}
           <button className="btn-primary w-full py-3 text-base" disabled={busy}>
-            {busy ? "Please wait…" : price.amountPaise === 0 ? "Confirm booking" : `Pay ${formatINR(price.amountPaise)}`}
+            {busy ? (
+              <>
+                <Spinner /> {busyLabel}
+              </>
+            ) : price.amountPaise === 0 ? "Confirm booking" : `Pay ${formatINR(price.amountPaise)}`}
           </button>
           <p className="text-center text-xs text-slate-400">Secure payment by Razorpay · UPI, cards, net banking</p>
         </form>

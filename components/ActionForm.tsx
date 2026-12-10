@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
+import { Spinner } from "@/components/Spinner";
 
 export type ActionResult = { ok?: string; error?: string } | null;
 export type FormAction = (prev: ActionResult, fd: FormData) => Promise<ActionResult>;
@@ -37,8 +38,15 @@ export function ActionForm({
 export function Submit({ children, className = "btn-primary", pendingText }: { children: React.ReactNode; className?: string; pendingText?: string }) {
   const { pending } = useFormStatus();
   return (
-    <button type="submit" className={className} disabled={pending}>
-      {pending ? pendingText ?? "Saving…" : children}
+    <button type="submit" className={className} disabled={pending} aria-busy={pending}>
+      {pending ? (
+        <>
+          <Spinner />
+          {pendingText ?? "Saving…"}
+        </>
+      ) : (
+        children
+      )}
     </button>
   );
 }

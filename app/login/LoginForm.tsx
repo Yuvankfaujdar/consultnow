@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { browserClient } from "@/lib/supabase/browser";
+import { Spinner } from "@/components/Spinner";
+import { startNavProgress } from "@/components/NavProgress";
 
 export function LoginForm() {
   const router = useRouter();
@@ -19,8 +21,13 @@ export function LoginForm() {
     setBusy(true);
     setMsg(null);
     const { error } = await browserClient().auth.signInWithPassword({ email, password });
-    setBusy(false);
-    if (error) return setMsg({ error: error.message });
+    if (error) {
+      setBusy(false);
+      return setMsg({ error: error.message });
+    }
+    // Stay in the "Signing in…" state until the dashboard has loaded.
+    setMsg({ ok: "Signed in. Opening your dashboard…" });
+    startNavProgress();
     const next = params.get("next");
     router.replace(next && next.startsWith("/") ? next : "/admin");
     router.refresh();
@@ -48,7 +55,15 @@ export function LoginForm() {
       </div>
       {msg?.error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{msg.error}</p>}
       {msg?.ok && <p className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{msg.ok}</p>}
-      <button className="btn-primary w-full" disabled={busy}>{busy ? "Please wait…" : "Sign in"}</button>
+      <button className="btn-primary w-full" disabled={busy} aria-busy={busy}>
+        {busy ? (
+          <>
+            <Spinner /> Signing in…
+          </>
+        ) : (
+          "Sign in"
+        )}
+      </button>
       <button type="button" onClick={reset} className="w-full text-center text-sm text-slate-500 hover:text-slate-800">Forgot password?</button>
     </form>
   );

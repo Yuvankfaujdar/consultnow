@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { browserClient } from "@/lib/supabase/browser";
+import { Spinner } from "@/components/Spinner";
+import { startNavProgress } from "@/components/NavProgress";
 
 export default function SetPassword() {
   const router = useRouter();
@@ -36,8 +38,11 @@ export default function SetPassword() {
     if (pw.length < 8) return setErr("Use at least 8 characters");
     setBusy(true);
     const { error } = await browserClient().auth.updateUser({ password: pw });
-    setBusy(false);
-    if (error) return setErr(error.message);
+    if (error) {
+      setBusy(false);
+      return setErr(error.message);
+    }
+    startNavProgress();
     router.replace("/admin");
     router.refresh();
   }
@@ -48,7 +53,13 @@ export default function SetPassword() {
         <h1 className="text-lg font-semibold">Set your password</h1>
         <input className="input" type="password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="New password" autoComplete="new-password" />
         {err && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{err}</p>}
-        <button className="btn-primary w-full" disabled={busy || !ready}>{busy ? "Saving…" : "Save and continue"}</button>
+        <button className="btn-primary w-full" disabled={busy || !ready}>{busy ? (
+            <>
+              <Spinner /> Saving…
+            </>
+          ) : (
+            "Save and continue"
+          )}</button>
       </form>
     </div>
   );
