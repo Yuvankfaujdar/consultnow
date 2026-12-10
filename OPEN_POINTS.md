@@ -54,6 +54,8 @@ Ask Claude "What are the open points?" to get this list. Last updated: 10 Dec 20
 ## Product follow-ups (Claude can build)
 
 - [x] "Create login with a temporary password" for doctors (no email needed). Done 10 Dec.
+- [x] Clinic staff (added by the doctor or admin) and admin team members. Done 11 Dec.
+- [ ] Once email is live: "Send invite by email" for staff and team members instead of a temporary password.
 - [ ] Optionally send the login invite automatically when a doctor is added.
 - [ ] Branded confirmation/receipt emails and WhatsApp reminders (needs an email/WhatsApp provider).
 - [ ] Patients rescheduling or cancelling themselves (today: admin or doctor cancels and refunds).
