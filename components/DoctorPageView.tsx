@@ -22,8 +22,8 @@ export function DoctorPageView({ data }: { data: { doctor: PublicDoctor; types: 
         <span className="text-[13px] text-slate-500">Online consultation</span>
       </header>
 
-      <main className="mx-auto flex max-w-[1120px] flex-wrap items-start gap-10 px-5 pb-16 sm:px-6 lg:gap-12">
-        <section className="min-w-0 flex-[999_1_460px] pt-2 lg:pt-6">
+      <main className="mx-auto grid max-w-[1120px] items-start gap-8 px-5 pb-16 sm:px-6 lg:grid-cols-[minmax(0,1fr)_440px] lg:gap-x-12 lg:gap-y-0">
+        <section className="min-w-0 pt-2 lg:col-start-1 lg:row-start-1 lg:pt-6">
           <div className="flex items-center gap-5">
             {d.photo_url ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -49,8 +49,18 @@ export function DoctorPageView({ data }: { data: { doctor: PublicDoctor; types: 
           </div>
 
           {d.bio && <p className="mt-7 max-w-[560px] whitespace-pre-line text-base leading-[1.65] text-slate-700">{d.bio}</p>}
+        </section>
 
-          <div className="my-9 h-px bg-slate-200" />
+        <aside className="w-full min-w-0 rounded-[24px] bg-white p-5 shadow-lift sm:p-7 lg:sticky lg:top-6 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mt-6">
+          <BookingWidget
+            doctor={{ id: d.id, full_name: d.full_name, timezone: d.timezone, booking_window_days: d.booking_window_days }}
+            types={types}
+            platformName={env.platformName()}
+          />
+        </aside>
+
+        <section className="min-w-0 lg:col-start-1 lg:row-start-2">
+          <div className="mb-9 hidden h-px bg-slate-200 lg:mt-9 lg:block" />
 
           <h2 className="mb-5 text-[19px] font-semibold">How it works</h2>
           <div className="grid gap-5 sm:grid-cols-3">
@@ -69,14 +79,6 @@ export function DoctorPageView({ data }: { data: { doctor: PublicDoctor; types: 
           </div>
           <p className="mt-8 text-[13px] text-slate-500">Not for emergencies. In an emergency, call 112.</p>
         </section>
-
-        <aside className="w-full min-w-0 flex-[1_1_380px] rounded-[24px] bg-white p-5 shadow-lift sm:p-7 lg:max-w-[440px]">
-          <BookingWidget
-            doctor={{ id: d.id, full_name: d.full_name, timezone: d.timezone, booking_window_days: d.booking_window_days }}
-            types={types}
-            platformName={env.platformName()}
-          />
-        </aside>
       </main>
       <p className="pb-8 text-center text-xs text-slate-400">Powered by {env.platformName()}</p>
     </div>

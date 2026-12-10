@@ -90,9 +90,9 @@ export function Empty({ children }: { children: React.ReactNode }) {
 
 export function Stat({ label, value, sub, dark }: { label: string; value: string; sub?: string; dark?: boolean }) {
   return (
-    <div className={`rounded-card p-6 ${dark ? "bg-ink text-white" : "bg-white"}`}>
+    <div className={`min-w-0 rounded-card p-5 sm:p-6 ${dark ? "bg-ink text-white" : "bg-white"}`}>
       <div className={`text-[13px] ${dark ? "text-slate-400" : "text-slate-500"}`}>{label}</div>
-      <div className="mt-2 text-[28px] font-semibold tabular-nums tracking-[-0.02em]">{value}</div>
+      <div className="mt-2 truncate text-[22px] font-semibold tabular-nums tracking-[-0.02em] sm:text-[28px]">{value}</div>
       {sub && <div className={`mt-1 text-[13px] ${dark ? "text-slate-300" : "text-slate-500"}`}>{sub}</div>}
     </div>
   );

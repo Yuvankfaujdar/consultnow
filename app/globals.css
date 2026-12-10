@@ -8,6 +8,11 @@
   h1, h2, h3 { letter-spacing: -0.015em; }
 }
 
+@layer utilities {
+  .no-scrollbar { scrollbar-width: none; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+}
+
 @layer components {
   .input {
     @apply block w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-[15px]

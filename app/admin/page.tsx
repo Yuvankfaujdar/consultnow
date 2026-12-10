@@ -54,7 +54,7 @@ export default async function AdminHome() {
           </Notice>
         </div>
       )}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Stat dark label="Collected" value={formatINR(sum("amount_paise"))} sub={`${m.length} paid consultations`} />
         <Stat label="Your commission" value={formatINR(sum("platform_fee_paise"))} />
         <Stat label="Doctors' share" value={formatINR(sum("doctor_share_paise"))} />

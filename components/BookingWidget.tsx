@@ -243,7 +243,7 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
         <>
           {/* 2. Date */}
           <div className="mb-2.5 mt-6 text-[13px] font-semibold">{monthLabel}</div>
-          <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+          <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
             {days.map((d) => {
               const dt = new Date(`${d}T12:00:00Z`);
               return (

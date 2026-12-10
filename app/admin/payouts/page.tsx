@@ -24,7 +24,7 @@ export default async function PayoutsPage() {
         action={totalDue > 0 ? <a href="/admin/payouts/export" className="btn-secondary">Download CSV for bank</a> : undefined}
       />
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
-        <Stat label="Ready to pay" value={formatINR(totalDue)} sub={`${dues.filter((d) => d.duePaise > 0).length} doctors`} />
+        <Stat dark label="Ready to pay" value={formatINR(totalDue)} sub={`${dues.filter((d) => d.duePaise > 0).length} doctors`} />
         <Stat label="Payable soon" value={formatINR(totalLater)} sub={`Within the ${hold}-hour waiting period`} />
         <Stat label="Paid this month" value={formatINR(history.filter((p) => p.paid_on >= today.slice(0, 8) + "01").reduce((a, p) => a + p.amount_paise, 0))} />
       </div>
