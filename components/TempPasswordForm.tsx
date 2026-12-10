@@ -14,7 +14,7 @@ function generate() {
 export function TempPasswordForm({ doctorId, email }: { doctorId: string; email: string }) {
   const [pw, setPw] = useState("");
   return (
-    <ActionForm action={setTemporaryPassword} className="mt-4 space-y-2 border-t border-slate-100 pt-4">
+    <ActionForm action={setTemporaryPassword} className="mt-4 space-y-2 border-t border-line pt-4">
       <input type="hidden" name="doctor_id" value={doctorId} />
       <label className="label" htmlFor={`tp-${doctorId}`}>Or create login with a temporary password</label>
       <p className="hint -mt-1">For {email}. No email is sent; share the password with the doctor yourself.</p>

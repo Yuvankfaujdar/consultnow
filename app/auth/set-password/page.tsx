@@ -43,18 +43,18 @@ export default function SetPassword() {
       return setErr(error.message);
     }
     startNavProgress();
-    router.replace("/admin");
+    router.replace("/admin"); // sends doctors and staff on to /doctor
     router.refresh();
   }
 
   return (
     <div className="grid min-h-screen place-items-center px-4">
-      <form onSubmit={save} className="card w-full max-w-sm space-y-4">
-        <h1 className="text-lg font-semibold">Set your password</h1>
-        <p className="-mt-2 text-sm text-slate-500">Choose the password you&apos;ll use to sign in from now on.</p>
-        <input className="input" type="password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="New password" autoComplete="new-password" />
-        {err && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{err}</p>}
-        <button className="btn-primary w-full" disabled={busy || !ready}>{busy ? (
+      <form onSubmit={save} className="w-full max-w-[400px] space-y-4 rounded-[24px] bg-white p-6 shadow-lift sm:p-7">
+        <h1 className="text-2xl font-semibold tracking-[-0.02em]">Set your password</h1>
+        <p className="-mt-2 text-[15px] text-slate-500">Choose the password you&apos;ll use to sign in from now on.</p>
+        <input className="input" type="password" aria-label="New password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="New password" autoComplete="new-password" />
+        {err && <p className="rounded-xl bg-red-50 px-3.5 py-2.5 text-sm text-red-700">{err}</p>}
+        <button className="btn-primary w-full rounded-[14px] py-3.5 text-base" disabled={busy || !ready}>{busy ? (
             <>
               <Spinner /> Saving…
             </>

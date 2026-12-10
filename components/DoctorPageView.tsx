@@ -1,63 +1,84 @@
+import Link from "next/link";
 import { env } from "@/lib/env";
 import { BookingWidget } from "@/components/BookingWidget";
+import { Icon, Logo } from "@/components/icons";
+import { Avatar } from "@/components/ui";
 import type { PublicDoctor } from "@/lib/types";
 import type { ConsultationType } from "@/lib/pricing";
 
+const STEPS = [
+  { icon: "calendar", title: "Pick a time", text: "Pay securely by UPI or card." },
+  { icon: "mail", title: "Get your link", text: "A Google Meet invite lands in your email." },
+  { icon: "video", title: "Join the call", text: "From your phone or laptop." },
+] as const;
+
 export function DoctorPageView({ data }: { data: { doctor: PublicDoctor; types: ConsultationType[] } }) {
   const { doctor: d, types } = data;
-  const initials = d.full_name.replace(/^Dr\.?\s*/i, "").split(" ").map((p) => p[0]).slice(0, 2).join("");
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-brand-50 to-slate-50">
-      <div className="mx-auto max-w-5xl px-4 py-8 sm:py-12">
-        <div className="grid gap-6 lg:grid-cols-[1fr_1.15fr]">
-          <aside className="min-w-0 space-y-4">
-            <div className="card">
-              <div className="flex items-center gap-4">
-                {d.photo_url ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={d.photo_url} alt={d.full_name} className="h-20 w-20 rounded-2xl object-cover" />
-                ) : (
-                  <div className="grid h-20 w-20 place-items-center rounded-2xl bg-brand-100 text-2xl font-semibold text-brand-700">{initials}</div>
-                )}
-                <div>
-                  <h1 className="text-xl font-semibold leading-tight">{d.full_name}</h1>
-                  {d.specialization && <p className="text-brand-700">{d.specialization}</p>}
-                  {d.qualifications && <p className="text-sm text-slate-500">{d.qualifications}</p>}
+    <div className="min-h-screen">
+      <header className="mx-auto flex max-w-[1120px] items-center justify-between px-5 py-5 sm:px-6">
+        <Link href="/"><Logo name={env.platformName()} /></Link>
+        <span className="text-[13px] text-slate-500">Online consultation</span>
+      </header>
+
+      <main className="mx-auto flex max-w-[1120px] flex-wrap items-start gap-10 px-5 pb-16 sm:px-6 lg:gap-12">
+        <section className="min-w-0 flex-[999_1_460px] pt-2 lg:pt-6">
+          <div className="flex items-center gap-5">
+            {d.photo_url ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={d.photo_url} alt={d.full_name} className="h-20 w-20 shrink-0 rounded-[24px] object-cover sm:h-24 sm:w-24 sm:rounded-[28px]" />
+            ) : (
+              <Avatar name={d.full_name} size="xl" />
+            )}
+            <div className="min-w-0">
+              <h1 className="text-[28px] font-semibold leading-[1.1] tracking-[-0.025em] sm:text-[36px]">{d.full_name}</h1>
+              <p className="mt-2 text-[15px] text-slate-700 sm:text-[17px]">
+                {[d.specialization, d.qualifications].filter(Boolean).join(" · ")}
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-6 flex flex-wrap gap-2">
+            <span className="chip">
+              <Icon.shield size={14} className="text-brand-600" />
+              Reg. {d.registration_number} · {d.medical_council}
+            </span>
+            {d.experience_years != null && <span className="chip">{d.experience_years} years</span>}
+            {d.languages.length > 0 && <span className="chip">{d.languages.join(", ")}</span>}
+          </div>
+
+          {d.bio && <p className="mt-7 max-w-[560px] whitespace-pre-line text-base leading-[1.65] text-slate-700">{d.bio}</p>}
+
+          <div className="my-9 h-px bg-slate-200" />
+
+          <h2 className="mb-5 text-[19px] font-semibold">How it works</h2>
+          <div className="grid gap-5 sm:grid-cols-3">
+            {STEPS.map((s) => {
+              const I = Icon[s.icon];
+              return (
+                <div key={s.title} className="flex gap-4 sm:block">
+                  <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 bg-white"><I size={20} /></div>
+                  <div>
+                    <div className="text-[15px] font-semibold sm:mt-3">{s.title}</div>
+                    <div className="mt-1 text-sm leading-normal text-slate-500">{s.text}</div>
+                  </div>
                 </div>
-              </div>
-              <dl className="mt-5 grid grid-cols-2 gap-3 text-sm">
-                {d.experience_years != null && (
-                  <div><dt className="text-xs text-slate-500">Experience</dt><dd className="font-medium">{d.experience_years}+ years</dd></div>
-                )}
-                {d.languages.length > 0 && (
-                  <div><dt className="text-xs text-slate-500">Languages</dt><dd className="font-medium">{d.languages.join(", ")}</dd></div>
-                )}
-                <div className="col-span-2"><dt className="text-xs text-slate-500">Registration</dt><dd className="font-medium">{d.registration_number} · {d.medical_council}</dd></div>
-              </dl>
-              {d.bio && <p className="mt-4 whitespace-pre-line text-sm leading-relaxed text-slate-600">{d.bio}</p>}
-            </div>
-            <div className="card text-sm text-slate-600">
-              <h2 className="font-semibold text-slate-900">How it works</h2>
-              <ol className="mt-2 list-decimal space-y-1 pl-5">
-                <li>Pick a time and pay securely online.</li>
-                <li>You get an email with a Google Meet link and a calendar invite.</li>
-                <li>Join from your phone or computer at the booked time. No app download needed on a computer.</li>
-              </ol>
-              <p className="mt-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-900">Not for emergencies. In an emergency call 112 or go to the nearest hospital.</p>
-            </div>
-          </aside>
-          <main className="card min-w-0">
-            <h2 className="mb-4 text-lg font-semibold">Book an online consultation</h2>
-            <BookingWidget
-              doctor={{ id: d.id, full_name: d.full_name, timezone: d.timezone, booking_window_days: d.booking_window_days }}
-              types={types}
-              platformName={env.platformName()}
-            />
-          </main>
-        </div>
-        <p className="mt-8 text-center text-xs text-slate-400">Powered by {env.platformName()}</p>
-      </div>
+              );
+            })}
+          </div>
+          <p className="mt-8 text-[13px] text-slate-500">Not for emergencies. In an emergency, call 112.</p>
+        </section>
+
+        <aside className="w-full min-w-0 flex-[1_1_380px] rounded-[24px] bg-white p-5 shadow-lift sm:p-7 lg:max-w-[440px]">
+          <BookingWidget
+            doctor={{ id: d.id, full_name: d.full_name, timezone: d.timezone, booking_window_days: d.booking_window_days }}
+            types={types}
+            platformName={env.platformName()}
+          />
+        </aside>
+      </main>
+      <p className="pb-8 text-center text-xs text-slate-400">Powered by {env.platformName()}</p>
     </div>
   );
 }

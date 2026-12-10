@@ -12,16 +12,16 @@ export default async function DoctorsPage() {
       {doctors.length === 0 ? (
         <Empty>No doctors yet. <Link className="link" href="/admin/doctors/new">Add the first one</Link>.</Empty>
       ) : (
-        <div className="card overflow-x-auto p-0">
+        <div className="overflow-x-auto rounded-card bg-white px-6 py-2">
           <table className="table">
             <thead>
-              <tr><th className="pl-5">Doctor</th><th>Booking page</th><th>Commission</th><th>Setup</th><th /></tr>
+              <tr><th>Doctor</th><th>Booking page</th><th>Commission</th><th>Setup</th><th /></tr>
             </thead>
             <tbody>
               {doctors.map((d) => (
                 <tr key={d.id}>
-                  <td className="pl-5">
-                    <div className="font-medium">{d.full_name}</div>
+                  <td>
+                    <div className="font-semibold">{d.full_name}</div>
                     <div className="text-xs text-slate-500">{d.specialization || d.qualifications}</div>
                   </td>
                   <td><a className="link text-xs" href={`/d/${d.slug}`} target="_blank" rel="noreferrer">{env.appUrl().replace(/^https?:\/\//, "")}/d/{d.slug}</a></td>

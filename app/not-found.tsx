@@ -6,7 +6,7 @@ export default function NotFound() {
       <div>
         <h1 className="text-2xl font-semibold">Page not found</h1>
         <p className="mt-2 text-slate-500">Check the link, or ask your doctor for their booking page.</p>
-        <Link href="/" className="btn-secondary mt-6">Home</Link>
+        <Link href="/" className="btn-primary mt-6">Home</Link>
       </div>
     </div>
   );

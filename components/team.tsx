@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ActionForm, Submit, type FormAction } from "@/components/ActionForm";
+import { Avatar } from "@/components/ui";
 
 function generate() {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
@@ -59,7 +60,7 @@ export function AddMemberForm({
         </div>
         <p className="hint">{hint}</p>
       </div>
-      <Submit pendingText="Adding…">{submitLabel}</Submit>
+      <Submit className="btn-primary w-full sm:w-auto" pendingText="Adding…">{submitLabel}</Submit>
     </ActionForm>
   );
 }
@@ -79,10 +80,11 @@ export function MemberRow({
   tag?: string;
 }) {
   return (
-    <li className="flex flex-wrap items-center justify-between gap-3 py-3">
-      <div className="min-w-0">
-        <div className="font-medium">{m.full_name || m.email}</div>
-        <div className="truncate text-sm text-slate-500">{m.email}</div>
+    <li className="flex items-center gap-3.5 border-b border-line py-4 last:border-b-0">
+      <Avatar name={m.full_name || m.email} />
+      <div className="min-w-0 flex-1">
+        <div className="truncate font-semibold">{m.full_name || m.email}</div>
+        <div className="truncate text-[13px] text-slate-500">{m.email}</div>
       </div>
       {canRemove && action ? (
         <ActionForm action={action} confirm={`Remove ${m.full_name || m.email}? They won't be able to sign in any more.`}>
@@ -90,10 +92,10 @@ export function MemberRow({
           {Object.entries(hidden ?? {}).map(([k, v]) => (
             <input key={k} type="hidden" name={k} value={v} />
           ))}
-          <Submit className="btn-secondary btn-sm" pendingText="Removing…">Remove</Submit>
+          <Submit className="btn-sm btn border border-red-200 bg-white text-red-700 hover:bg-red-50" pendingText="Removing…">Remove</Submit>
         </ActionForm>
       ) : (
-        tag && <span className="text-xs font-medium text-slate-500">{tag}</span>
+        tag && <span className="whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-500">{tag}</span>
       )}
     </li>
   );

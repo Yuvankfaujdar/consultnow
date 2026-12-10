@@ -44,18 +44,18 @@ export function LoginForm() {
   }
 
   return (
-    <form onSubmit={signIn} className="card space-y-4">
+    <form onSubmit={signIn} className="space-y-4 rounded-[24px] bg-white p-6 shadow-lift sm:p-7">
       <div>
-        <label className="label">Email</label>
-        <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />
+        <label className="label" htmlFor="login-email">Email</label>
+        <input id="login-email" className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />
       </div>
       <div>
-        <label className="label">Password</label>
-        <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" />
+        <label className="label" htmlFor="login-pw">Password</label>
+        <input id="login-pw" className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" />
       </div>
-      {msg?.error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{msg.error}</p>}
-      {msg?.ok && <p className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{msg.ok}</p>}
-      <button className="btn-primary w-full" disabled={busy} aria-busy={busy}>
+      {msg?.error && <p className="rounded-xl bg-red-50 px-3.5 py-2.5 text-sm text-red-700">{msg.error}</p>}
+      {msg?.ok && <p className="rounded-xl bg-brand-50 px-3.5 py-2.5 text-sm text-brand-700">{msg.ok}</p>}
+      <button className="btn-primary w-full rounded-[14px] py-3.5 text-base" disabled={busy} aria-busy={busy}>
         {busy ? (
           <>
             <Spinner /> Signing in…

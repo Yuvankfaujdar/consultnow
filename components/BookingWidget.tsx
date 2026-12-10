@@ -50,6 +50,7 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
   const [busy, setBusy] = useState(false);
   const [busyLabel, setBusyLabel] = useState("Opening payment…");
   const [err, setErr] = useState("");
+  const [showAllTypes, setShowAllTypes] = useState(false);
   const [form, setForm] = useState({ fullName: "", email: "", phone: "", age: "", gender: "", reason: "", consent: false });
 
   useEffect(() => {
@@ -125,7 +126,7 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
         name: platformName,
         description: c.description,
         prefill: c.prefill,
-        theme: { color: "#0e8a6b" },
+        theme: { color: "#0E7C66" },
         handler: async (r: Record<string, string>) => {
           setBusyLabel("Confirming payment…");
           setBusy(true);
@@ -151,121 +152,174 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
     setForm({ ...form, [k]: e.target.type === "checkbox" ? (e.target as HTMLInputElement).checked : e.target.value });
 
+  const chipOn = "border-brand-600 bg-brand-600 text-white";
+  const chipOff = "border-slate-200 bg-white text-ink hover:border-slate-400";
+  const shownTypes = showAllTypes || types.length <= 5 ? types : types.slice(0, 4);
+  const hour = (iso: string) => Number(formatInTimeZone(new Date(iso), tz, "H"));
+  const groups = slots
+    ? ([
+        ["Morning", slots.filter((x) => hour(x) < 12)],
+        ["Afternoon", slots.filter((x) => hour(x) >= 12 && hour(x) < 17)],
+        ["Evening", slots.filter((x) => hour(x) >= 17)],
+      ] as const).filter(([, l]) => l.length > 0)
+    : [];
+  const priceNote =
+    type.pricing_mode === "per_minute"
+      ? `· ${formatINR(type.per_minute_paise ?? 0)}/min × ${price.minutes}`
+      : `· ${price.minutes} min`;
+  const monthLabel = formatInTimeZone(new Date(`${date}T12:00:00Z`), "UTC", "MMMM");
+  const tzLabel = tz === "Asia/Kolkata" ? "India time" : tz.replace("_", " ");
+
   return (
-    <div className="space-y-6">
+    <div>
+      <div className="flex items-baseline gap-1.5">
+        <span className="text-[26px] font-semibold tracking-[-0.02em]">{formatINR(price.amountPaise)}</span>
+        <span className="text-[15px] text-slate-500">{priceNote}</span>
+      </div>
+
       {/* 1. Consultation type */}
-      <div>
-        <h3 className="mb-2 text-sm font-semibold text-slate-700">Consultation</h3>
-        <div className="grid gap-2">
+      {types.length > 1 && types.length <= 2 ? (
+        <div className="mt-5 grid grid-cols-2 gap-1.5 rounded-[14px] bg-slate-100 p-1" role="radiogroup" aria-label="Consultation type">
           {types.map((t) => (
             <button
               key={t.id}
               type="button"
+              role="radio"
+              aria-checked={t.id === typeId}
               onClick={() => { setTypeId(t.id); setStep("time"); }}
-              className={`rounded-xl border p-3 text-left transition ${t.id === typeId ? "border-brand-500 bg-brand-50 ring-2 ring-brand-100" : "border-slate-200 bg-white hover:border-slate-300"}`}
+              className={`rounded-[11px] px-2 py-2.5 text-sm font-semibold transition ${t.id === typeId ? "bg-white text-ink shadow-[0_1px_3px_rgba(0,0,0,0.12)]" : "text-slate-500"}`}
             >
-              <div className="flex items-center justify-between gap-3">
-                <span className="font-medium">{t.name}</span>
-                <span className="text-sm font-semibold text-brand-700">{describePrice(t, formatINR)}</span>
-              </div>
-              {t.description && <p className="mt-0.5 text-sm text-slate-500">{t.description}</p>}
+              {t.name}
             </button>
           ))}
         </div>
-        {type.pricing_mode === "per_minute" && (
-          <div className="mt-3">
-            <label className="label">How long do you need?</label>
-            <div className="flex flex-wrap gap-2">
-              {minuteOptions(type).map((m) => (
-                <button key={m} type="button" onClick={() => setMinutes(m)}
-                  className={`rounded-lg border px-3 py-1.5 text-sm ${m === minutes ? "border-brand-500 bg-brand-600 text-white" : "border-slate-300 bg-white hover:bg-slate-50"}`}>
-                  {m} min · {formatINR(type.per_minute_paise! * m)}
-                </button>
-              ))}
-            </div>
-            <p className="hint">Paid in advance for the minutes you choose.</p>
+      ) : types.length > 2 ? (
+        <div className="mt-5">
+          <div className="mb-2 text-[13px] font-semibold">Consultation</div>
+          <div className="flex flex-col gap-2" role="radiogroup" aria-label="Consultation type">
+            {shownTypes.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="radio"
+                aria-checked={t.id === typeId}
+                onClick={() => { setTypeId(t.id); setStep("time"); }}
+                className={`flex items-start justify-between gap-3 rounded-[14px] border p-3.5 text-left transition ${t.id === typeId ? "border-brand-600 bg-brand-50 ring-1 ring-brand-600" : "border-slate-200 bg-white hover:border-slate-400"}`}
+              >
+                <span className="min-w-0">
+                  <span className="block font-semibold">{t.name}</span>
+                  {t.description && <span className="mt-0.5 block text-[13px] leading-snug text-slate-500">{t.description}</span>}
+                </span>
+                <span className="shrink-0 text-sm font-semibold">{describePrice(t, formatINR)}</span>
+              </button>
+            ))}
           </div>
-        )}
-      </div>
+          {!showAllTypes && types.length > 5 && (
+            <button type="button" onClick={() => setShowAllTypes(true)} className="mt-2.5 text-sm font-semibold underline">
+              Show {types.length - 4} more
+            </button>
+          )}
+        </div>
+      ) : type.description ? (
+        <p className="mt-2 text-sm text-slate-500">{type.name} · {type.description}</p>
+      ) : null}
+
+      {type.pricing_mode === "per_minute" && (
+        <div className="mt-5">
+          <div className="mb-2 text-[13px] font-semibold">How long?</div>
+          <div className="flex flex-wrap gap-1.5">
+            {minuteOptions(type).map((m) => (
+              <button key={m} type="button" onClick={() => setMinutes(m)}
+                className={`min-h-[44px] rounded-xl border px-3.5 text-sm font-medium ${m === minutes ? chipOn : chipOff}`}>
+                {m} min
+              </button>
+            ))}
+          </div>
+          <p className="hint">Paid in advance for the minutes you choose.</p>
+        </div>
+      )}
 
       {step === "time" && (
         <>
           {/* 2. Date */}
-          <div>
-            <h3 className="mb-2 text-sm font-semibold text-slate-700">Date</h3>
-            <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-2">
-              {days.map((d) => {
-                const dt = new Date(`${d}T12:00:00Z`);
-                return (
-                  <button key={d} type="button" onClick={() => setDate(d)}
-                    className={`flex min-w-[64px] flex-col items-center rounded-xl border px-2 py-2 text-sm ${d === date ? "border-brand-500 bg-brand-600 text-white" : "border-slate-200 bg-white hover:border-slate-300"}`}>
-                    <span className="text-xs opacity-80">{formatInTimeZone(dt, "UTC", "EEE")}</span>
-                    <span className="text-lg font-semibold leading-tight">{formatInTimeZone(dt, "UTC", "d")}</span>
-                    <span className="text-xs opacity-80">{formatInTimeZone(dt, "UTC", "MMM")}</span>
-                  </button>
-                );
-              })}
-            </div>
+          <div className="mb-2.5 mt-6 text-[13px] font-semibold">{monthLabel}</div>
+          <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+            {days.map((d) => {
+              const dt = new Date(`${d}T12:00:00Z`);
+              return (
+                <button key={d} type="button" onClick={() => setDate(d)} aria-pressed={d === date}
+                  className={`flex min-w-[52px] flex-col items-center gap-0.5 rounded-[14px] border px-1.5 py-2.5 ${d === date ? chipOn : chipOff}`}>
+                  <span className="text-xs opacity-75">{formatInTimeZone(dt, "UTC", "EEE")}</span>
+                  <span className="text-[17px] font-semibold leading-tight">{formatInTimeZone(dt, "UTC", "d")}</span>
+                </button>
+              );
+            })}
           </div>
 
           {/* 3. Time */}
-          <div>
-            <h3 className="mb-2 text-sm font-semibold text-slate-700">
-              Time <span className="font-normal text-slate-400">({tz.replace("_", " ")})</span>
-            </h3>
-            {loadErr && <p className="text-sm text-red-600">{loadErr}</p>}
-            {slots === null ? (
-              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">{Array.from({ length: 8 }).map((_, i) => <div key={i} className="h-10 animate-pulse rounded-lg bg-slate-100" />)}</div>
-            ) : slots.length === 0 ? (
-              <p className="rounded-lg bg-slate-50 p-4 text-center text-sm text-slate-500">No times left on this day. Try another date.</p>
-            ) : (
-              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                {slots.map((s) => (
-                  <button key={s} type="button" onClick={() => setSlot(s)}
-                    className={`rounded-lg border py-2 text-sm font-medium ${s === slot ? "border-brand-500 bg-brand-600 text-white" : "border-slate-200 bg-white hover:border-brand-500"}`}>
-                    {formatInTimeZone(new Date(s), tz, "h:mm a")}
-                  </button>
-                ))}
+          {loadErr && <p className="mt-4 text-sm text-red-600">{loadErr}</p>}
+          {slots === null ? (
+            <div className="mt-6 grid grid-cols-4 gap-1.5">{Array.from({ length: 8 }).map((_, i) => <div key={i} className="h-11 animate-pulse rounded-xl bg-slate-100" />)}</div>
+          ) : slots.length === 0 ? (
+            <p className="mt-6 rounded-2xl bg-slate-50 p-5 text-center text-sm text-slate-500">No times left on this day. Try another date.</p>
+          ) : (
+            groups.map(([label, list], gi) => (
+              <div key={label}>
+                <div className="mb-2.5 mt-5 flex items-baseline justify-between">
+                  <span className="text-[13px] font-semibold">{label}</span>
+                  {gi === 0 && <span className="text-xs text-slate-500">{tzLabel}</span>}
+                </div>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {list.map((x) => (
+                    <button key={x} type="button" onClick={() => setSlot(x)} aria-pressed={x === slot}
+                      className={`min-h-[44px] rounded-xl border text-sm font-medium ${x === slot ? chipOn : chipOff}`}>
+                      {formatInTimeZone(new Date(x), tz, "h:mm")}
+                    </button>
+                  ))}
+                </div>
               </div>
-            )}
-          </div>
+            ))
+          )}
 
-          <button type="button" className="btn-primary w-full py-3" disabled={!slot} onClick={() => setStep("details")}>
-            {slot ? `Continue · ${formatInTimeZone(new Date(slot), tz, "EEE d MMM, h:mm a")}` : "Pick a time"}
+          <button type="button" className="btn-primary mt-6 w-full rounded-[14px] py-4 text-base" disabled={!slot} onClick={() => setStep("details")}>
+            {slot ? "Continue" : "Pick a time"}
           </button>
+          <p className="mt-3 text-center text-[13px] text-slate-500">
+            {slot ? `${formatInTimeZone(new Date(slot), tz, "EEE d MMM · h:mm a")} · ${price.minutes} min` : "Times shown are open right now."}
+          </p>
         </>
       )}
 
       {step === "details" && slot && (
-        <form onSubmit={pay} className="space-y-4">
-          <div className="flex items-center justify-between rounded-xl bg-slate-50 p-3 text-sm">
+        <form onSubmit={pay} className="mt-6 space-y-4">
+          <div className="flex items-center justify-between gap-3 rounded-2xl bg-slate-50 p-4 text-sm">
             <div>
-              <div className="font-medium">{formatInTimeZone(new Date(slot), tz, "EEEE d MMM, h:mm a")}</div>
+              <div className="font-semibold">{formatInTimeZone(new Date(slot), tz, "EEEE d MMM, h:mm a")}</div>
               <div className="text-slate-500">{type.name} · {price.minutes} min</div>
             </div>
             <button type="button" className="link text-sm" onClick={() => setStep("time")}>Change</button>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3.5 sm:grid-cols-2">
             <div className="sm:col-span-2">
-              <label className="label">Patient&apos;s full name</label>
-              <input className="input" value={form.fullName} onChange={set("fullName")} required autoComplete="name" />
+              <label className="label" htmlFor="bw-name">Patient&apos;s full name</label>
+              <input id="bw-name" className="input" value={form.fullName} onChange={set("fullName")} required autoComplete="name" />
             </div>
-            <div>
-              <label className="label">Email</label>
-              <input className="input" type="email" value={form.email} onChange={set("email")} required autoComplete="email" />
+            <div className="sm:col-span-2">
+              <label className="label" htmlFor="bw-email">Email</label>
+              <input id="bw-email" className="input" type="email" value={form.email} onChange={set("email")} required autoComplete="email" />
               <p className="hint">The video call link is sent here.</p>
             </div>
-            <div>
-              <label className="label">Mobile number</label>
-              <input className="input" type="tel" value={form.phone} onChange={set("phone")} required autoComplete="tel" placeholder="+91 98xxxxxxxx" />
+            <div className="sm:col-span-2">
+              <label className="label" htmlFor="bw-phone">Mobile number</label>
+              <input id="bw-phone" className="input" type="tel" value={form.phone} onChange={set("phone")} required autoComplete="tel" placeholder="+91 98xxxxxxxx" />
             </div>
             <div>
-              <label className="label">Age</label>
-              <input className="input" type="number" min={0} max={130} value={form.age} onChange={set("age")} />
+              <label className="label" htmlFor="bw-age">Age</label>
+              <input id="bw-age" className="input" type="number" min={0} max={130} value={form.age} onChange={set("age")} />
             </div>
             <div>
-              <label className="label">Gender</label>
-              <select className="input" value={form.gender} onChange={set("gender")}>
+              <label className="label" htmlFor="bw-gender">Gender</label>
+              <select id="bw-gender" className="input" value={form.gender} onChange={set("gender")}>
                 <option value="">Select</option>
                 <option value="female">Female</option>
                 <option value="male">Male</option>
@@ -274,26 +328,26 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
               </select>
             </div>
             <div className="sm:col-span-2">
-              <label className="label">Reason for consultation <span className="font-normal text-slate-400">(optional)</span></label>
-              <textarea className="input" rows={3} value={form.reason} onChange={set("reason")} placeholder="Briefly describe your symptoms or what you'd like to discuss" />
+              <label className="label" htmlFor="bw-reason">Reason for consultation <span className="font-normal text-slate-400">(optional)</span></label>
+              <textarea id="bw-reason" className="input" rows={3} value={form.reason} onChange={set("reason")} placeholder="Briefly describe your symptoms or what you'd like to discuss" />
             </div>
           </div>
-          <label className="flex items-start gap-2 text-sm text-slate-600">
-            <input type="checkbox" className="mt-1" checked={form.consent} onChange={set("consent")} />
+          <label className="flex items-start gap-2.5 text-[13px] leading-relaxed text-slate-600">
+            <input type="checkbox" className="mt-1 h-4 w-4 accent-brand-600" checked={form.consent} onChange={set("consent")} />
             <span>
               I consent to an online (video) consultation with {doctor.full_name} and to my details being shared with the doctor for this purpose.
               I understand this is not for emergencies; in an emergency I will call 112 or visit the nearest hospital.
             </span>
           </label>
-          {err && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{err}</p>}
-          <button className="btn-primary w-full py-3 text-base" disabled={busy}>
+          {err && <p className="rounded-xl bg-red-50 px-3.5 py-2.5 text-sm text-red-700">{err}</p>}
+          <button className="btn-primary w-full rounded-[14px] py-4 text-base" disabled={busy}>
             {busy ? (
               <>
                 <Spinner /> {busyLabel}
               </>
             ) : price.amountPaise === 0 ? "Confirm booking" : `Pay ${formatINR(price.amountPaise)}`}
           </button>
-          <p className="text-center text-xs text-slate-400">Secure payment by Razorpay · UPI, cards, net banking</p>
+          <p className="text-center text-xs text-slate-500">Secure payment by Razorpay · UPI, cards, net banking</p>
         </form>
       )}
     </div>

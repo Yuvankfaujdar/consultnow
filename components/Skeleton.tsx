@@ -1,6 +1,6 @@
 /** Grey placeholder blocks shown while a page loads. */
 export function Bar({ className = "" }: { className?: string }) {
-  return <div className={`animate-pulse rounded-md bg-slate-200/80 ${className}`} />;
+  return <div className={`animate-pulse rounded-lg bg-slate-200/70 ${className}`} />;
 }
 
 export function PanelSkeleton({ stats = 4, rows = 5 }: { stats?: number; rows?: number }) {

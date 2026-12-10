@@ -11,7 +11,7 @@ export default async function DoctorSettings() {
   const doctor = must(await db().from("doctors").select("*").eq("id", v.doctorId).single()) as Doctor;
   return (
     <>
-      <PageHeader title="Pricing & hours" sub="Changes apply to new bookings straight away." />
+      <PageHeader title="Pricing & hours" sub="What patients can book, and when. Changes apply to new bookings only." />
       <DoctorScheduleManager doctor={doctor} />
     </>
   );

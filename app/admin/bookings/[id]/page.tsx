@@ -15,7 +15,8 @@ export default async function AdminBooking({ params }: { params: Promise<{ id: s
   ]);
   return (
     <>
-      <PageHeader title={`Consultation with ${b.patient_name}`} sub={`Ref ${b.id.slice(0, 8)}`} action={<Link href="/admin/bookings" className="btn-secondary">← All consultations</Link>} />
+      <Link href="/admin/bookings" className="mb-3 inline-flex text-sm font-semibold text-brand-600">← All consultations</Link>
+      <PageHeader title={`Consultation with ${b.patient_name}`} sub={`Ref ${b.id.slice(0, 8).toUpperCase()}`} />
       <BookingDetail b={b} doctor={must(doctor) as Doctor} patient={must(patient) as Patient} viewer="admin" />
     </>
   );

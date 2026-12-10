@@ -28,15 +28,15 @@ export default async function AdminBookings({ searchParams }: { searchParams: Pr
   return (
     <>
       <PageHeader title="Consultations" />
-      <div className="mb-4 flex flex-wrap gap-1">
+      <div className="mb-5 inline-flex flex-wrap gap-1 rounded-[13px] bg-[#ECEAE7] p-1">
         {tabs.map((t) => (
           <Link key={t.key} href={`/admin/bookings?tab=${t.key}${doctor ? `&doctor=${doctor}` : ""}`}
-            className={`rounded-full px-3 py-1 text-sm font-medium ${t.key === tab ? "bg-brand-600 text-white" : "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50"}`}>
+            className={`rounded-[10px] px-3.5 py-2 text-sm ${t.key === tab ? "bg-white font-semibold text-ink shadow-soft" : "font-medium text-slate-700 hover:bg-white/60"}`}>
             {t.label}
           </Link>
         ))}
       </div>
-      <div className="card p-2"><BookingsTable rows={rows} base="/admin/bookings" showDoctor /></div>
+      <div className="rounded-card bg-white px-6 py-2"><BookingsTable rows={rows} base="/admin/bookings" showDoctor /></div>
     </>
   );
 }

@@ -17,7 +17,8 @@ export default async function DoctorBooking({ params }: { params: Promise<{ id: 
   ]);
   return (
     <>
-      <PageHeader title={b.patient_name} sub={b.type_name} action={<Link href="/doctor" className="btn-secondary">← Back</Link>} />
+      <Link href="/doctor" className="mb-3 inline-flex text-sm font-semibold text-brand-600">← Back</Link>
+      <PageHeader title={b.patient_name} sub={b.type_name} />
       <BookingDetail b={b} doctor={must(doctor) as Doctor} patient={must(patient) as Patient} viewer={v.role === "staff" ? "staff" : "doctor"} />
     </>
   );

@@ -25,7 +25,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
       <div className="space-y-6">
         <Section title="Google account" sub="Creates each doctor's calendar, the Meet links and the invite emails.">
           {msg && (
-            <p className={`mb-4 rounded-md px-3 py-2 text-sm ${msg === "connected" ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}>
+            <p className={`mb-4 rounded-xl px-3.5 py-2.5 text-sm ${msg === "connected" ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}>
               {msg === "connected" ? "Google connected." : msg}
             </p>
           )}

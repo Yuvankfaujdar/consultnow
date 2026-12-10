@@ -4,6 +4,9 @@ import { db, must } from "@/lib/supabase/admin";
 import { env } from "@/lib/env";
 import { formatINR } from "@/lib/money";
 import { Refresher } from "./Refresher";
+import { Icon } from "@/components/icons";
+import { Spinner } from "@/components/Spinner";
+import { Avatar } from "@/components/ui";
 import type { Booking } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -28,52 +31,83 @@ export default async function BookingStatus({ params }: { params: Promise<{ toke
   const start = new Date(b.starts_at);
   const joinOpen = Date.now() > start.getTime() - 15 * 60_000 && Date.now() < new Date(b.ends_at).getTime() + 30 * 60_000;
 
-  const header = {
-    pending_payment: ["Waiting for payment confirmation…", "We'll update this page automatically.", "bg-amber-50 text-amber-900"],
-    confirmed: ["Your consultation is booked", `We've emailed ${b.patient_email} a calendar invite with the video link.`, "bg-emerald-50 text-emerald-900"],
-    completed: ["Consultation completed", "Thank you. Hope you feel better soon.", "bg-sky-50 text-sky-900"],
-    cancelled: ["This consultation was cancelled", b.cancel_reason + (["refunded", "processing", "failed"].includes(b.refund_status) ? " Your payment is being refunded and should reach you in 5–7 working days." : ""), "bg-red-50 text-red-900"],
-    expired: ["This booking expired", "Payment wasn't completed in time, so the slot was released.", "bg-slate-100 text-slate-700"],
-  }[b.status];
+  const refunding = ["refunded", "processing", "failed"].includes(b.refund_status);
+  const head: Record<string, { title: string; text: string; tone: "ok" | "wait" | "info" | "bad" }> = {
+    pending_payment: { title: "Confirming your payment…", text: "This page updates by itself in a few seconds.", tone: "wait" },
+    confirmed: { title: "You're booked", text: `We've sent the calendar invite and video link to ${b.patient_email}`, tone: "ok" },
+    completed: { title: "Consultation completed", text: "Thank you. We hope you feel better soon.", tone: "info" },
+    cancelled: {
+      title: "This consultation was cancelled",
+      text: (b.cancel_reason || "") + (refunding ? " Your payment is being refunded and should reach you in 5–7 working days." : ""),
+      tone: "bad",
+    },
+    expired: { title: "This booking expired", text: "Payment wasn't completed in time, so the slot was released.", tone: "bad" },
+  };
+  const h = head[b.status];
+  const circle = { ok: "bg-brand-600", wait: "bg-[#F59E0B]", info: "bg-[#2563EB]", bad: "bg-slate-400" }[h.tone];
 
   return (
-    <div className="min-h-screen bg-slate-50 px-4 py-10">
+    <div className="min-h-screen px-5 py-12">
       {b.status === "pending_payment" && <Refresher />}
-      <div className="mx-auto max-w-lg space-y-4">
-        <div className={`rounded-2xl p-5 ${header[2]}`}>
-          <h1 className="text-lg font-semibold">{header[0]}</h1>
-          <p className="mt-1 text-sm opacity-90">{header[1]}</p>
-        </div>
-        <div className="card space-y-4">
-          <div>
-            <div className="text-xs uppercase tracking-wide text-slate-500">Doctor</div>
-            <div className="font-semibold">{b.doctors.full_name}</div>
-            <div className="text-sm text-slate-500">{b.doctors.specialization}</div>
+      <div className="mx-auto flex max-w-md flex-col gap-6">
+        <div className="flex flex-col items-center gap-3.5 text-center">
+          <div className={`grid h-16 w-16 place-items-center rounded-full text-white ${circle}`}>
+            {h.tone === "ok" || h.tone === "info" ? <Icon.check size={30} /> : h.tone === "wait" ? <Spinner /> : <Icon.cross size={28} />}
           </div>
-          <div className="grid grid-cols-2 gap-4 text-sm">
-            <div><div className="text-xs uppercase tracking-wide text-slate-500">Date</div><div className="font-medium">{formatInTimeZone(start, tz, "EEE, d MMM yyyy")}</div></div>
-            <div><div className="text-xs uppercase tracking-wide text-slate-500">Time</div><div className="font-medium">{formatInTimeZone(start, tz, "h:mm a")} ({b.minutes} min)</div></div>
-            <div><div className="text-xs uppercase tracking-wide text-slate-500">Patient</div><div className="font-medium">{b.patient_name}</div></div>
-            <div><div className="text-xs uppercase tracking-wide text-slate-500">Paid</div><div className="font-medium">{formatINR(b.amount_paise)}</div></div>
-          </div>
-          {b.status === "confirmed" && (
-            b.meet_link ? (
-              <div className="rounded-xl border border-brand-100 bg-brand-50 p-4">
-                <a href={b.meet_link} target="_blank" rel="noreferrer" className={joinOpen ? "btn-primary w-full py-3" : "btn-secondary w-full py-3"}>Join video call</a>
-                <p className="mt-2 text-center text-xs text-slate-500">
-                  {joinOpen ? "Your doctor will join at the booked time." : "The link works from 15 minutes before your time. Save this page or use the link in your email."}
-                </p>
-              </div>
-            ) : (
-              <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-600">Your video link is being prepared and will be emailed to you shortly.</p>
-            )
-          )}
-          {["cancelled", "expired"].includes(b.status) && (
-            <a href={`/d/${b.doctors.slug}`} className="btn-primary w-full">Book another time</a>
-          )}
+          <h1 className="text-[28px] font-semibold tracking-[-0.025em]">{h.title}</h1>
+          {h.text && <p className="max-w-[320px] text-[15px] leading-normal text-slate-700">{h.text}</p>}
         </div>
-        <p className="text-center text-xs text-slate-400">Booking ref {b.id.slice(0, 8).toUpperCase()} · {env.platformName()}<br />Need to change your time? Reply to the calendar invite email.</p>
+
+        <div className="flex flex-col gap-4 rounded-card bg-white p-5">
+          <div className="flex items-center gap-3.5">
+            <Avatar name={b.doctors.full_name} size="lg" />
+            <div className="min-w-0">
+              <div className="font-semibold">{b.doctors.full_name}</div>
+              <div className="text-[13px] text-slate-700">{b.doctors.specialization}</div>
+            </div>
+          </div>
+          <div className="h-px bg-slate-200" />
+          <div className="grid grid-cols-2 gap-4">
+            <Fact k="Date" v={formatInTimeZone(start, tz, "EEE, d MMM")} />
+            <Fact k="Time" v={`${formatInTimeZone(start, tz, "h:mm a")} · ${b.minutes} min`} />
+            <Fact k="Patient" v={b.patient_name} />
+            <Fact k={b.status === "cancelled" && refunding ? "Refund" : "Paid"} v={formatINR(b.amount_paise)} />
+          </div>
+        </div>
+
+        {b.status === "confirmed" && (
+          b.meet_link ? (
+            <div className="flex flex-col gap-2.5">
+              <a href={b.meet_link} target="_blank" rel="noreferrer" className={`${joinOpen ? "btn-primary" : "btn-outline"} w-full rounded-[14px] py-4 text-base`}>
+                <Icon.video /> Join video call
+              </a>
+              <p className="text-center text-[13px] text-slate-500">
+                {joinOpen ? "Your doctor will join at the booked time." : "The call opens 15 minutes before your time. The link is also in your email."}
+              </p>
+            </div>
+          ) : (
+            <p className="rounded-2xl bg-white p-4 text-center text-sm text-slate-600">Your video link is being prepared and will be emailed to you shortly.</p>
+          )
+        )}
+        {["cancelled", "expired"].includes(b.status) && (
+          <a href={`/d/${b.doctors.slug}`} className="btn-primary w-full rounded-[14px] py-4 text-base">Book another time</a>
+        )}
+
+        <p className="text-center text-xs leading-relaxed text-slate-500">
+          Booking {b.id.slice(0, 8).toUpperCase()} · {env.platformName()}
+          <br />
+          Need to change the time? Reply to the invite email.
+        </p>
       </div>
+    </div>
+  );
+}
+
+function Fact({ k, v }: { k: string; v: string }) {
+  return (
+    <div>
+      <div className="text-xs text-slate-500">{k}</div>
+      <div className="mt-1 font-semibold">{v}</div>
     </div>
   );
 }

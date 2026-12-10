@@ -72,7 +72,8 @@ export default async function DoctorPage({ params, searchParams }: { params: Pro
       <DoctorScheduleManager doctor={doctor} />
 
       <div className="mt-6">
-        <StaffManager doctorId={doctor.id} doctorName={doctor.full_name} />
+        <h2 className="mb-3 text-lg font-semibold">Clinic staff</h2>
+        <StaffManager doctorId={doctor.id} doctorName={doctor.full_name} doctorEmail={doctor.email} />
       </div>
 
       <div className="mt-6">

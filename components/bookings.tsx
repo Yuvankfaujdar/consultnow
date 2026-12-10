@@ -18,7 +18,7 @@ type Row = Booking & { doctors: Pick<Doctor, "full_name" | "timezone"> | null };
 export function BookingsTable({ rows, base, showDoctor, hideMoney }: { rows: Row[]; base: string; showDoctor?: boolean; hideMoney?: boolean }) {
   if (!rows.length) return <Empty>No consultations here yet.</Empty>;
   return (
-    <div className="overflow-x-auto">
+    <div className="-mx-1 overflow-x-auto px-1">
       <table className="table">
         <thead>
           <tr>
@@ -81,8 +81,8 @@ export function BookingDetail({
   );
 
   return (
-    <div className="grid gap-6 lg:grid-cols-3">
-      <div className="space-y-6 lg:col-span-2">
+    <div className="grid items-start gap-5 lg:grid-cols-3">
+      <div className="min-w-0 space-y-5 lg:col-span-2">
         <Section title="Consultation">
           <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
             <Item k="Status" v={<StatusBadge status={b.status} />} />
@@ -97,7 +97,7 @@ export function BookingDetail({
             {b.cancel_reason && <Item k="Cancel reason" v={b.cancel_reason} />}
           </dl>
           {b.meet_link && live && (
-            <a href={b.meet_link} target="_blank" rel="noreferrer" className="btn-primary mt-5">Join Google Meet</a>
+            <a href={b.meet_link} target="_blank" rel="noreferrer" className="btn-primary mt-6">Join Google Meet</a>
           )}
         </Section>
 
@@ -132,7 +132,7 @@ export function BookingDetail({
         )}
       </div>
 
-      <div className="space-y-6">
+      <div className="min-w-0 space-y-5">
         {viewer !== "staff" && (
         <Section title="Payment">
           <dl className="space-y-2 text-sm">
@@ -174,7 +174,7 @@ export function BookingDetail({
               <p className="hint">To cancel or change this consultation, ask the doctor.</p>
             )}
             {viewer !== "staff" && (b.status === "confirmed" || b.status === "pending_payment") && (
-              <ActionForm action={cancelBookingAction} confirm="Cancel this consultation? The patient will get a cancellation email." className="space-y-2 border-t border-slate-100 pt-4">
+              <ActionForm action={cancelBookingAction} confirm="Cancel this consultation? The patient will get a cancellation email." className="space-y-2 border-t border-line pt-4">
                 {hidden}
                 <label className="label">Cancel consultation</label>
                 <input name="reason" className="input" placeholder="Reason (shown to patient)" />
@@ -199,8 +199,8 @@ export function BookingDetail({
 function Item({ k, v }: { k: string; v: React.ReactNode }) {
   return (
     <div>
-      <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">{k}</dt>
-      <dd className="mt-0.5 whitespace-pre-wrap">{v}</dd>
+      <dt className="text-[13px] text-slate-500">{k}</dt>
+      <dd className="mt-1 whitespace-pre-wrap font-medium">{v}</dd>
     </div>
   );
 }

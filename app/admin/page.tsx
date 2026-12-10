@@ -5,7 +5,7 @@ import { formatINR } from "@/lib/money";
 import { configStatus } from "@/lib/env";
 import { googleConnection } from "@/lib/google";
 import { BookingsTable } from "@/components/bookings";
-import { PageHeader, Section, Stat } from "@/components/ui";
+import { Notice, PageHeader, Section, Stat } from "@/components/ui";
 
 export default async function AdminHome() {
   await expireStaleHolds();
@@ -41,22 +41,27 @@ export default async function AdminHome() {
 
   return (
     <>
-      <PageHeader title="Overview" sub={`This month: ${now.toLocaleString("en-IN", { month: "long", year: "numeric" })}`} />
+      <PageHeader
+        eyebrow={now.toLocaleString("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Kolkata" })}
+        title="Today"
+        sub={`Numbers below are for ${now.toLocaleString("en-IN", { month: "long", year: "numeric", timeZone: "Asia/Kolkata" })}.`}
+      />
       {todo.length > 0 && (
-        <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-          <div className="font-semibold">Finish setup</div>
-          <ul className="mt-1 list-disc pl-5">{todo.map((t) => <li key={t}>{t}</li>)}</ul>
-          <Link className="mt-2 inline-block font-semibold underline" href="/admin/settings">Go to settings</Link>
+        <div className="mb-6">
+          <Notice tone="amber" title="Finish setup">
+            <ul className="list-disc pl-5">{todo.map((t) => <li key={t}>{t}</li>)}</ul>
+            <Link className="mt-2 inline-block font-semibold underline" href="/admin/settings">Go to settings</Link>
+          </Notice>
         </div>
       )}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Collected" value={formatINR(sum("amount_paise"))} sub={`${m.length} paid consultations`} />
+        <Stat dark label="Collected" value={formatINR(sum("amount_paise"))} sub={`${m.length} paid consultations`} />
         <Stat label="Your commission" value={formatINR(sum("platform_fee_paise"))} />
         <Stat label="Doctors' share" value={formatINR(sum("doctor_share_paise"))} />
         <Stat label="Payouts pending" value={formatINR(pending)} sub="See the Payouts page" />
       </div>
-      <div className="mt-6">
-        <Section title="Upcoming consultations">
+      <div className="mt-5">
+        <Section title="Upcoming consultations" action={<Link href="/admin/bookings" className="link text-sm">See all</Link>}>
           <BookingsTable rows={must(upcoming)} base="/admin/bookings" showDoctor />
         </Section>
       </div>

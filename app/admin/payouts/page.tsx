@@ -44,7 +44,7 @@ export default async function PayoutsPage() {
                   </dl>
                   <details className="mt-4 rounded-lg border border-slate-200">
                     <summary className="cursor-pointer px-3 py-2 text-sm font-medium">See the {due.length} consultations</summary>
-                    <div className="overflow-x-auto border-t border-slate-100">
+                    <div className="overflow-x-auto border-t border-line">
                       <table className="table">
                         <thead><tr><th>Date</th><th>Patient</th><th>Consultation</th><th className="text-right">Paid</th><th className="text-right">Doctor&apos;s share</th></tr></thead>
                         <tbody>

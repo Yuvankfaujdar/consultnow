@@ -1,94 +1,180 @@
 import Link from "next/link";
+import { formatInTimeZone } from "date-fns-tz";
 import { requireDoctor } from "@/lib/auth";
 import { db, must } from "@/lib/supabase/admin";
 import { env } from "@/lib/env";
 import { formatINR } from "@/lib/money";
-import { BookingsTable } from "@/components/bookings";
-import { doctorDues, payoutHistory } from "@/lib/payouts";
-import { formatInTimeZone } from "date-fns-tz";
-import { PageHeader, Section, Stat } from "@/components/ui";
+import { doctorDues } from "@/lib/payouts";
+import { todayIn } from "@/lib/slots";
+import { CopyButton } from "@/components/CopyButton";
+import { Icon } from "@/components/icons";
+import { Empty, Notice, PageHeader } from "@/components/ui";
+import type { Booking } from "@/lib/types";
 
-export default async function DoctorHome({ searchParams }: { searchParams: Promise<{ past?: string }> }) {
+type Row = Pick<Booking, "id" | "starts_at" | "ends_at" | "minutes" | "patient_name" | "patient_phone" | "type_name" | "reason" | "meet_link">;
+
+function greeting(tz: string) {
+  const h = Number(formatInTimeZone(new Date(), tz, "H"));
+  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+}
+
+function untilLabel(start: Date, end: Date) {
+  const now = Date.now();
+  if (now >= start.getTime() && now < end.getTime()) return "Happening now";
+  const mins = Math.round((start.getTime() - now) / 60000);
+  if (mins < 60) return `Next · in ${Math.max(mins, 1)} min`;
+  if (mins < 24 * 60) return `Next · in ${Math.round(mins / 60)} h`;
+  return "Next";
+}
+
+export default async function DoctorToday() {
   const v = await requireDoctor();
-  const { past } = await searchParams;
-  const now = new Date().toISOString();
-  const doctor = must(await db().from("doctors").select("slug, full_name").eq("id", v.doctorId).single());
-  let q = db().from("bookings").select("*, doctors(full_name, timezone)").eq("doctor_id", v.doctorId).limit(200);
-  q = past
-    ? q.in("status", ["confirmed", "completed", "cancelled"]).lt("ends_at", now).order("starts_at", { ascending: false })
-    : q.eq("status", "confirmed").gte("ends_at", now).order("starts_at");
-  const rows = must(await q);
   const staff = v.role === "staff";
-  const link = `${env.appUrl()}/d/${doctor.slug}`;
-  // Clinic staff never see money: don't even load it for them.
-  let earnedPaise = 0;
-  let earnedCount = 0;
-  let owed = 0;
-  let payouts: Awaited<ReturnType<typeof payoutHistory>> = [];
+  const doctor = must(await db().from("doctors").select("slug, full_name, timezone").eq("id", v.doctorId).single());
+  const tz = doctor.timezone as string;
+  const nowIso = new Date().toISOString();
+  const rows = must(
+    await db()
+      .from("bookings")
+      .select("id, starts_at, ends_at, minutes, patient_name, patient_phone, type_name, reason, meet_link")
+      .eq("doctor_id", v.doctorId)
+      .eq("status", "confirmed")
+      .gte("ends_at", nowIso)
+      .order("starts_at")
+      .limit(40),
+  ) as Row[];
+
+  const today = todayIn(tz);
+  const dayOf = (iso: string) => formatInTimeZone(new Date(iso), tz, "yyyy-MM-dd");
+  const todays = rows.filter((r) => dayOf(r.starts_at) === today);
+  const next = rows[0];
+  const laterToday = todays.filter((r) => r.id !== next?.id);
+  const comingUp = rows.filter((r) => dayOf(r.starts_at) !== today && r.id !== next?.id).slice(0, 8);
+
+  let earned = { paise: 0, count: 0, owed: 0 };
   if (!staff) {
     const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString();
-    const earned = must(
-      await db().from("bookings").select("doctor_share_paise").eq("doctor_id", v.doctorId).in("status", ["confirmed", "completed"]).gte("paid_at", monthStart),
-    );
-    earnedPaise = earned.reduce((a, r) => a + r.doctor_share_paise, 0);
-    earnedCount = earned.length;
-    const [dues, history] = await Promise.all([doctorDues(v.doctorId), payoutHistory(v.doctorId, 10)]);
-    owed = dues[0] ? dues[0].duePaise + dues[0].upcomingPaise : 0;
-    payouts = history;
+    const [m, dues] = await Promise.all([
+      db().from("bookings").select("doctor_share_paise").eq("doctor_id", v.doctorId).in("status", ["confirmed", "completed"]).gte("paid_at", monthStart),
+      doctorDues(v.doctorId),
+    ]);
+    const list = must(m);
+    earned = {
+      paise: list.reduce((a, r) => a + r.doctor_share_paise, 0),
+      count: list.length,
+      owed: dues[0] ? dues[0].duePaise + dues[0].upcomingPaise : 0,
+    };
   }
+  const link = `${env.appUrl()}/d/${doctor.slug}`;
+  const firstName = String(doctor.full_name);
 
   return (
     <>
-      <PageHeader title={staff ? doctor.full_name : `Hello, ${doctor.full_name}`} sub={staff ? "Clinic consultations" : undefined} />
-      <div className="mb-6 grid gap-4 sm:grid-cols-3">
-        <Stat label="Upcoming" value={String(past ? "—" : rows.length)} />
-        {!staff && <Stat label="Your earnings this month" value={formatINR(earnedPaise)} sub={`${earnedCount} consultations`} />}
-        <div className="card">
-          <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Your booking link</div>
-          <a className="link mt-1 block break-all text-sm" href={link} target="_blank" rel="noreferrer">{link}</a>
-          <p className="hint">Share it with patients on WhatsApp or your clinic&apos;s Google profile.</p>
+      <PageHeader
+        eyebrow={`${formatInTimeZone(new Date(), tz, "EEEE, d MMMM")} · ${todays.length} consultation${todays.length === 1 ? "" : "s"} today`}
+        title={staff ? `${firstName}'s day` : `${greeting(tz)}, ${firstName}`}
+      />
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(260px,1fr)]">
+        <div className="min-w-0 space-y-5">
+          {next ? <NextCard b={next} tz={tz} staff={staff} /> : <Empty>No upcoming consultations. Share your booking link to get bookings.</Empty>}
+
+          {laterToday.length > 0 && <List title="Later today" rows={laterToday} tz={tz} staff={staff} />}
+          {comingUp.length > 0 && <List title="Coming up" rows={comingUp} tz={tz} staff={staff} showDay />}
         </div>
-      </div>
-      {!staff && (
-      <p className="mb-6 rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-900">
-        <b>See bookings in Google Calendar:</b> open the email from Google titled “… has shared a calendar with you” and click <b>Add this calendar</b>.
-        All your consultations will then appear there with their Meet links. They’re always listed here too.
-      </p>
-      )}
-      <Section title={past ? "Past consultations" : "Upcoming consultations"}>
-        <div className="mb-3 flex gap-2 text-sm">
-          <Link href="/doctor" className={past ? "link" : "font-semibold"}>Upcoming</Link>
-          <span className="text-slate-300">|</span>
-          <Link href="/doctor?past=1" className={past ? "font-semibold" : "link"}>Past</Link>
-        </div>
-        <BookingsTable rows={rows} base="/doctor/bookings" hideMoney={staff} />
-      </Section>
-      {!staff && (
-      <div className="mt-6">
-        <Section title="Your payouts" sub={`Not yet paid to you: ${formatINR(owed)}`}>
-          {payouts.length === 0 ? (
-            <p className="text-sm text-slate-500">No payouts yet.</p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="table">
-                <thead><tr><th>Paid on</th><th>Consultations</th><th>Method</th><th>Reference</th><th className="text-right">Amount</th></tr></thead>
-                <tbody>
-                  {payouts.map((p) => (
-                    <tr key={p.id}>
-                      <td>{formatInTimeZone(new Date(`${p.paid_on}T12:00:00Z`), "UTC", "d MMM yyyy")}</td>
-                      <td>{p.booking_count}</td>
-                      <td className="uppercase">{p.method}</td>
-                      <td><code className="text-xs">{p.reference || "—"}</code></td>
-                      <td className="text-right font-medium tabular-nums">{formatINR(p.amount_paise)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+
+        <aside className="min-w-0 space-y-4">
+          {!staff && (
+            <Link href="/doctor/earnings" className="block rounded-card bg-white p-6 transition hover:shadow-soft">
+              <div className="text-[13px] text-slate-500">Earned in {formatInTimeZone(new Date(), tz, "MMMM")}</div>
+              <div className="mt-1.5 text-[28px] font-semibold tabular-nums tracking-[-0.02em]">{formatINR(earned.paise)}</div>
+              <div className="mt-1 text-[13px] text-slate-500">
+                {earned.count} consultations · {formatINR(earned.owed)} not yet paid to you
+              </div>
+            </Link>
           )}
-        </Section>
+          <div className="rounded-card bg-white p-6">
+            <div className="text-[13px] text-slate-500">{staff ? "Clinic booking link" : "Your booking link"}</div>
+            <a href={link} target="_blank" rel="noreferrer" className="mt-1.5 block break-all text-[15px] font-semibold text-ink">
+              {link.replace(/^https?:\/\//, "")}
+            </a>
+            <div className="mt-4"><CopyButton text={link} /></div>
+          </div>
+          {staff ? (
+            <div className="rounded-card bg-slate-100 p-5 text-[13px] leading-relaxed text-slate-700">
+              <div className="mb-1 text-sm font-semibold text-ink">Staff view</div>
+              Fees, earnings and clinical notes are only visible to the doctor. To cancel or change a consultation, ask the doctor.
+            </div>
+          ) : (
+            <Notice title="See bookings in Google Calendar">
+              Open Google&apos;s “shared a calendar with you” email and tap <b>Add this calendar</b>. Every consultation then shows up there with its Meet link.
+            </Notice>
+          )}
+        </aside>
       </div>
-      )}
     </>
+  );
+}
+
+function NextCard({ b, tz, staff }: { b: Row; tz: string; staff: boolean }) {
+  const start = new Date(b.starts_at);
+  const end = new Date(b.ends_at);
+  return (
+    <section className="rounded-[24px] bg-ink p-6 text-white sm:p-7">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <span className="rounded-full bg-white/[0.12] px-2.5 py-1 text-[13px] font-semibold">{untilLabel(start, end)}</span>
+        <span className="text-sm text-white/75">
+          {formatInTimeZone(start, tz, "EEE d MMM · h:mm")} – {formatInTimeZone(end, tz, "h:mm a")}
+        </span>
+      </div>
+      <h2 className="mt-4 text-[26px] font-semibold tracking-[-0.02em]">{b.patient_name}</h2>
+      <p className="mt-1 text-[15px] text-white/80">
+        {b.type_name} · {b.minutes} min{staff ? ` · ${b.patient_phone}` : ""}
+      </p>
+      {b.reason && <p className="mt-3.5 rounded-[14px] bg-white/[0.08] px-3.5 py-3 text-[15px] leading-relaxed">“{b.reason}”</p>}
+      <div className="mt-5 flex flex-wrap gap-2.5">
+        {b.meet_link ? (
+          <a href={b.meet_link} target="_blank" rel="noreferrer" className="btn bg-white text-ink hover:bg-slate-100">
+            <Icon.video /> Join Google Meet
+          </a>
+        ) : (
+          <span className="btn bg-white/10 text-white/80">Meet link being created…</span>
+        )}
+        <Link href={`/doctor/bookings/${b.id}`} className="btn border border-white/30 text-white hover:bg-white/10">
+          {staff ? "Patient details" : "Open notes"}
+        </Link>
+        {staff && (
+          <a href={`tel:${b.patient_phone}`} className="btn border border-white/30 text-white hover:bg-white/10">Call patient</a>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function List({ title, rows, tz, staff, showDay }: { title: string; rows: Row[]; tz: string; staff: boolean; showDay?: boolean }) {
+  return (
+    <div>
+      <h3 className="mb-2.5 text-[15px] font-semibold">{title}</h3>
+      <section className="rounded-card bg-white px-5 sm:px-6">
+        {rows.map((r, i) => (
+          <Link
+            key={r.id}
+            href={`/doctor/bookings/${r.id}`}
+            className={`flex items-center gap-4 py-4 ${i < rows.length - 1 ? "border-b border-line" : ""}`}
+          >
+            <div className="w-[76px] shrink-0">
+              {showDay && <div className="text-xs text-slate-500">{formatInTimeZone(new Date(r.starts_at), tz, "EEE d MMM")}</div>}
+              <div className="font-semibold">{formatInTimeZone(new Date(r.starts_at), tz, "h:mm a")}</div>
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="truncate font-medium">{r.patient_name}</div>
+              <div className="truncate text-[13px] text-slate-500">
+                {r.type_name} · {r.minutes} min{staff ? ` · ${r.patient_phone}` : r.reason ? ` · ${r.reason}` : ""}
+              </div>
+            </div>
+            <Icon.chevron size={16} className="shrink-0 text-slate-400" />
+          </Link>
+        ))}
+      </section>
+    </div>
   );
 }

@@ -34,26 +34,26 @@ export async function DoctorScheduleManager({ doctor }: { doctor: Doctor }) {
       <Section id="pricing" title="Consultations & pricing" sub="Offer a fixed price per slot, a per-minute price, or both.">
         <div className="space-y-3">
           {(must(types) as ConsultationType[]).map((t) => (
-            <details key={t.id} className="group rounded-lg border border-slate-200">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3">
+            <details key={t.id} className="group rounded-2xl bg-slate-50">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5">
                 <div>
                   <span className="font-medium">{t.name}</span>{" "}
                   <span className="text-sm text-slate-500">· {describePrice(t, formatINR)}</span>
                 </div>
                 <div className="flex items-center gap-2">
                   {t.is_active ? <Badge color="green">Bookable</Badge> : <Badge>Hidden</Badge>}
-                  <span className="text-xs text-slate-400 group-open:hidden">Edit</span>
+                  <span className="text-[13px] font-semibold text-brand-600 group-open:hidden">Edit</span>
                 </div>
               </summary>
-              <div className="border-t border-slate-100 p-4">
+              <div className="border-t border-slate-200 p-4">
                 <TypeForm doctorId={doctor.id} type={t} />
               </div>
             </details>
           ))}
           {must(types).length === 0 && <Empty>No consultation types yet. Add one below so patients can book.</Empty>}
-          <details className="rounded-lg border border-dashed border-slate-300">
-            <summary className="cursor-pointer list-none px-4 py-3 text-sm font-semibold text-brand-700">+ Add consultation type</summary>
-            <div className="border-t border-slate-100 p-4">
+          <details className="rounded-2xl border border-dashed border-slate-300">
+            <summary className="cursor-pointer list-none px-4 py-3.5 text-sm font-semibold text-brand-600">+ Add consultation type</summary>
+            <div className="border-t border-slate-200 p-4">
               <TypeForm doctorId={doctor.id} />
             </div>
           </details>
@@ -82,7 +82,7 @@ export async function DoctorScheduleManager({ doctor }: { doctor: Doctor }) {
       <Section id="timeoff" title="Time off" sub="Block dates or hours when the doctor is unavailable (leave, conferences).">
         <div className="space-y-2">
           {must(timeOff).map((t) => (
-            <div key={t.id} className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-sm">
+            <div key={t.id} className="flex items-center justify-between gap-3 rounded-2xl bg-slate-50 px-4 py-3 text-sm">
               <div>
                 {formatInTimeZone(new Date(t.starts_at), tz, "d MMM yyyy, HH:mm")} →{" "}
                 {formatInTimeZone(new Date(t.ends_at), tz, "d MMM yyyy, HH:mm")}

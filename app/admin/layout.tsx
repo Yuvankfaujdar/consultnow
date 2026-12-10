@@ -1,23 +1,21 @@
 import { requireAdmin } from "@/lib/auth";
-import { Shell } from "@/components/Shell";
+import { Shell, type NavItem } from "@/components/Shell";
 
 export const dynamic = "force-dynamic";
+
+const links: NavItem[] = [
+  { href: "/admin", label: "Today", icon: "home" },
+  { href: "/admin/bookings", label: "Consultations", short: "Bookings", icon: "calendar" },
+  { href: "/admin/doctors", label: "Doctors", icon: "person" },
+  { href: "/admin/payouts", label: "Payouts", icon: "wallet" },
+  { href: "/admin/team", label: "Team", icon: "people" },
+  { href: "/admin/settings", label: "Settings", icon: "settings" },
+];
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const v = await requireAdmin();
   return (
-    <Shell
-      area="Admin"
-      email={v.email}
-      links={[
-        { href: "/admin", label: "Overview" },
-        { href: "/admin/doctors", label: "Doctors" },
-        { href: "/admin/bookings", label: "Consultations" },
-        { href: "/admin/payouts", label: "Payouts" },
-        { href: "/admin/team", label: "Team" },
-        { href: "/admin/settings", label: "Settings" },
-      ]}
-    >
+    <Shell who={v.email} sub={v.isOwner ? "Main admin" : "Admin team"} links={links} home="/admin">
       {children}
     </Shell>
   );
