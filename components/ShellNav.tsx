@@ -7,10 +7,10 @@ import { Icon, type IconName } from "@/components/icons";
 export type NavItem = { href: string; label: string; short?: string; icon: IconName };
 
 function isActive(path: string, href: string, all: NavItem[]) {
-  if (path === href) return true;
-  // The deepest matching link wins, so "/admin" isn't active on "/admin/doctors".
-  const matches = all.filter((l) => path.startsWith(l.href + "/"));
-  return matches.length > 0 && matches.sort((a, b) => b.href.length - a.href.length)[0].href === href;
+  // Exactly one item is active: an exact match, else the deepest link the path sits under.
+  if (all.some((l) => l.href === path)) return path === href;
+  const matches = all.filter((l) => path.startsWith(l.href + "/")).sort((a, b) => b.href.length - a.href.length);
+  return matches[0]?.href === href;
 }
 
 export function SideNav({ links }: { links: NavItem[] }) {
