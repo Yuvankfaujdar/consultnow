@@ -6,7 +6,7 @@ import { env } from "@/lib/env";
 
 export type Viewer =
   | { kind: "admin"; userId: string; email: string }
-  | { kind: "doctor"; userId: string; email: string; doctorId: string; canSelfManage: boolean }
+  | { kind: "doctor"; userId: string; email: string; doctorId: string; canSelfManage: boolean; mustChangePassword: boolean }
   | { kind: "none"; userId: string; email: string };
 
 export async function getViewer(): Promise<Viewer | null> {
@@ -30,6 +30,7 @@ export async function getViewer(): Promise<Viewer | null> {
       email,
       doctorId: doc.doctor_id,
       canSelfManage: doc.doctors.can_self_manage,
+      mustChangePassword: user.user_metadata?.must_change_password === true,
     };
   }
   return { kind: "none", userId: user.id, email };
@@ -47,6 +48,7 @@ export async function requireDoctor() {
   if (!v) redirect("/login?next=/doctor");
   if (v.kind === "admin") redirect("/admin");
   if (v.kind !== "doctor") redirect("/login?error=not-allowed");
+  if (v.mustChangePassword) redirect("/auth/set-password?first=1");
   return v;
 }
 

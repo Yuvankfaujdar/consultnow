@@ -134,6 +134,49 @@ export async function inviteDoctorLogin(_: ActionResult, fd: FormData): Promise<
   });
 }
 
+async function findAuthUserId(email: string) {
+  for (let page = 1; page <= 20; page++) {
+    const { data, error } = await db().auth.admin.listUsers({ page, perPage: 200 });
+    if (error) throw new Error(error.message);
+    const hit = data.users.find((u) => u.email?.toLowerCase() === email);
+    if (hit) return hit.id;
+    if (data.users.length < 200) break;
+  }
+  return null;
+}
+
+/**
+ * Creates (or resets) the doctor's login with a password the admin chooses, without
+ * sending any email. The doctor must pick their own password on first sign-in.
+ */
+export async function setTemporaryPassword(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  return run(async () => {
+    await requireAdmin();
+    const doctor = must(await db().from("doctors").select("id, email").eq("id", s(fd, "doctor_id")).single());
+    const email = String(doctor.email).toLowerCase();
+    const password = String(fd.get("temp_password") ?? "");
+    if (password.length < 8) throw new Error("Use at least 8 characters for the temporary password");
+    if (env.adminEmails().includes(email)) {
+      throw new Error("This doctor's email is an admin email, so it would open the admin panel. Give the doctor a different email first.");
+    }
+    const meta = { must_change_password: true };
+    let userId = await findAuthUserId(email);
+    if (userId) {
+      const r = await db().auth.admin.updateUserById(userId, { password, email_confirm: true, user_metadata: meta });
+      if (r.error) throw new Error(r.error.message);
+    } else {
+      const r = await db().auth.admin.createUser({ email, password, email_confirm: true, user_metadata: meta });
+      if (r.error) throw new Error(r.error.message);
+      userId = r.data.user.id;
+    }
+    // One login belongs to one doctor.
+    must(await db().from("doctor_users").delete().eq("user_id", userId));
+    must(await db().from("doctor_users").insert({ user_id: userId, doctor_id: doctor.id }));
+    revalidatePath(`/admin/doctors/${doctor.id}`);
+    return `Login ready. The doctor signs in at ${env.appUrl()}/login with ${email} and this temporary password, then chooses their own.`;
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Pricing, availability, time off (admin, or doctor with self-manage on)
 // ---------------------------------------------------------------------------

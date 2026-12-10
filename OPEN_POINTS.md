@@ -9,7 +9,7 @@ Ask Claude "What are the open points?" to get this list. Last updated: 10 Dec 20
       people on your Supabase team (2 emails an hour), so doctors won't receive invites yet.
       Fix: sign up with an email provider (e.g. Resend or Brevo), verify your domain, and enter its
       SMTP details in Supabase → Authentication → Emails → SMTP Settings.
-      Until then: test with your own email, or ask Claude for a "temporary password" login option.
+      Until then: use "Create login with a temporary password" on the doctor's page.
 - [ ] **Razorpay test keys.** Add `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` in Vercel
       (consultnow-2sll → Settings → Environment Variables), then Redeploy. Pay won't open without them.
 - [ ] **Razorpay webhook.** After the keys: add the webhook (URL and events are on Admin → Settings)
@@ -30,7 +30,7 @@ Ask Claude "What are the open points?" to get this list. Last updated: 10 Dec 20
 
 ## Product follow-ups (Claude can build)
 
-- [ ] Optional "create login with temporary password" for doctors (no email needed).
+- [x] "Create login with a temporary password" for doctors (no email needed). Done 10 Dec.
 - [ ] Optionally send the login invite automatically when a doctor is added.
 - [ ] Branded confirmation/receipt emails and WhatsApp reminders (needs an email/WhatsApp provider).
 - [ ] Patients rescheduling or cancelling themselves (today: admin or doctor cancels and refunds).

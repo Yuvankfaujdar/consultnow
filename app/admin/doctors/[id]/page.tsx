@@ -5,6 +5,7 @@ import { env } from "@/lib/env";
 import { googleConnection } from "@/lib/google";
 import { ActionForm, Submit } from "@/components/ActionForm";
 import { DoctorForm } from "@/components/DoctorForm";
+import { TempPasswordForm } from "@/components/TempPasswordForm";
 import { DoctorScheduleManager } from "@/components/manage";
 import { Badge, PageHeader, Section } from "@/components/ui";
 import { inviteDoctorLogin, setupDoctorCalendar } from "@/app/actions";
@@ -63,6 +64,7 @@ export default async function DoctorPage({ params, searchParams }: { params: Pro
             <input type="hidden" name="doctor_id" value={doctor.id} />
             <Submit className="btn-secondary btn-sm" pendingText="Sending…">{(logins.count ?? 0) > 0 ? "Resend invite" : "Send login invite"}</Submit>
           </ActionForm>
+          <TempPasswordForm doctorId={doctor.id} email={doctor.email} />
         </Section>
       </div>
 

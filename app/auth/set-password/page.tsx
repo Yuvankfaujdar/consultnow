@@ -37,7 +37,7 @@ export default function SetPassword() {
     e.preventDefault();
     if (pw.length < 8) return setErr("Use at least 8 characters");
     setBusy(true);
-    const { error } = await browserClient().auth.updateUser({ password: pw });
+    const { error } = await browserClient().auth.updateUser({ password: pw, data: { must_change_password: false } });
     if (error) {
       setBusy(false);
       return setErr(error.message);
@@ -51,6 +51,7 @@ export default function SetPassword() {
     <div className="grid min-h-screen place-items-center px-4">
       <form onSubmit={save} className="card w-full max-w-sm space-y-4">
         <h1 className="text-lg font-semibold">Set your password</h1>
+        <p className="-mt-2 text-sm text-slate-500">Choose the password you&apos;ll use to sign in from now on.</p>
         <input className="input" type="password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="New password" autoComplete="new-password" />
         {err && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{err}</p>}
         <button className="btn-primary w-full" disabled={busy || !ready}>{busy ? (
