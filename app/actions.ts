@@ -439,15 +439,18 @@ async function isTeamLogin(userId: string) {
 }
 
 /**
- * Creates a new login with a temporary password (no email sent). An existing login is
- * reused only if it isn't linked to anything yet and the caller is an admin, so a doctor
- * can never take over someone else's account by "adding" their email.
+ * Creates a login for a staff or team member. With a temporary password, no email is
+ * sent and they change it on first sign-in. Without one, they get an email with a link
+ * to set their own password. An existing login is reused only if it isn't linked to
+ * anything yet and the caller is an admin, so a doctor can never take over someone
+ * else's account by "adding" their email.
  */
-async function createTeamLogin(email: string, password: string, byAdmin: boolean) {
+async function createTeamLogin(email: string, password: string, byAdmin: boolean): Promise<{ userId: string; emailed: boolean }> {
   if (!EMAIL_RE.test(email)) throw new Error("Enter a valid email");
-  if (password.length < 8) throw new Error("Use at least 8 characters for the temporary password");
+  if (password && password.length < 8) throw new Error("Use at least 8 characters for the temporary password");
   if (env.adminEmails().includes(email)) throw new Error("That email is a main admin");
   const meta = { must_change_password: true };
+  const redirectTo = `${env.appUrl()}/auth/callback?next=/auth/set-password`;
   const existing = await findAuthUserId(email);
   if (existing) {
     const [doc, member] = await Promise.all([
@@ -456,13 +459,29 @@ async function createTeamLogin(email: string, password: string, byAdmin: boolean
     ]);
     if (must(doc) || must(member)) throw new Error("This email already has a ConsultNow login. Use a different email.");
     if (!byAdmin) throw new Error("This email already has an account. Ask the ConsultNow admin to add this person.");
-    const r = await db().auth.admin.updateUserById(existing, { password, email_confirm: true, user_metadata: meta });
-    if (r.error) throw new Error(r.error.message);
-    return existing;
+    if (password) {
+      const r = await db().auth.admin.updateUserById(existing, { password, email_confirm: true, user_metadata: meta });
+      if (r.error) throw new Error(r.error.message);
+      return { userId: existing, emailed: false };
+    }
+    const r = await db().auth.resetPasswordForEmail(email, { redirectTo });
+    if (r.error) throw new Error(`Couldn't send the email: ${r.error.message}`);
+    return { userId: existing, emailed: true };
   }
-  const r = await db().auth.admin.createUser({ email, password, email_confirm: true, user_metadata: meta });
-  if (r.error) throw new Error(r.error.message);
-  return r.data.user.id;
+  if (password) {
+    const r = await db().auth.admin.createUser({ email, password, email_confirm: true, user_metadata: meta });
+    if (r.error) throw new Error(r.error.message);
+    return { userId: r.data.user.id, emailed: false };
+  }
+  const r = await db().auth.admin.inviteUserByEmail(email, { redirectTo });
+  if (r.error || !r.data.user) throw new Error(`Couldn't send the invite email: ${r.error?.message ?? "unknown error"}`);
+  return { userId: r.data.user.id, emailed: true };
+}
+
+function addedMessage(name: string, email: string, emailed: boolean) {
+  return emailed
+    ? `Invite sent to ${email}. ${name} sets their own password from the link in the email.`
+    : `${name} can now sign in at ${env.appUrl()}/login with ${email} and the temporary password, then choose their own.`;
 }
 
 /** Removes the login completely, so it can't sign in again or be re-used by accident. */
@@ -478,11 +497,11 @@ export async function addStaff(_: ActionResult, fd: FormData): Promise<ActionRes
     const name = s(fd, "full_name");
     const email = s(fd, "email").toLowerCase();
     if (!name) throw new Error("Add the staff member's name");
-    const userId = await createTeamLogin(email, String(fd.get("temp_password") ?? ""), v.kind === "admin");
+    const { userId, emailed } = await createTeamLogin(email, String(fd.get("temp_password") ?? "").trim(), v.kind === "admin");
     must(await db().from("doctor_users").insert({ user_id: userId, doctor_id: doctorId, role: "staff", full_name: name, email, added_by: v.userId }));
     revalidatePath("/doctor/staff");
     revalidatePath(`/admin/doctors/${doctorId}`);
-    return `${name} can now sign in at ${env.appUrl()}/login with ${email} and the temporary password, then choose their own.`;
+    return addedMessage(name, email, emailed);
   });
 }
 
@@ -508,10 +527,10 @@ export async function addAdminMember(_: ActionResult, fd: FormData): Promise<Act
     const name = s(fd, "full_name");
     const email = s(fd, "email").toLowerCase();
     if (!name) throw new Error("Add the member's name");
-    const userId = await createTeamLogin(email, String(fd.get("temp_password") ?? ""), true);
+    const { userId, emailed } = await createTeamLogin(email, String(fd.get("temp_password") ?? "").trim(), true);
     must(await db().from("admin_users").insert({ user_id: userId, email, full_name: name, added_by: v.userId }));
     revalidatePath("/admin/team");
-    return `${name} can now sign in at ${env.appUrl()}/login with ${email} and the temporary password, then choose their own.`;
+    return addedMessage(name, email, emailed);
   });
 }
 

@@ -41,7 +41,9 @@ export function AddMemberForm({
         </div>
       </div>
       <div>
-        <label className="label" htmlFor="tm-pw">Temporary password</label>
+        <label className="label" htmlFor="tm-pw">
+          Temporary password <span className="font-normal text-slate-400">(optional)</span>
+        </label>
         <div className="flex gap-2">
           <input
             id="tm-pw"
@@ -50,15 +52,14 @@ export function AddMemberForm({
             value={pw}
             onChange={(e) => setPw(e.target.value)}
             minLength={8}
-            required
             autoComplete="off"
-            placeholder="At least 8 characters"
+            placeholder="Leave empty to email them an invite"
           />
           <button type="button" className="btn-secondary btn-sm shrink-0" onClick={() => setPw(generate())}>
             Generate
           </button>
         </div>
-        <p className="hint">{hint}</p>
+        <p className="hint">{pw ? hint : "We'll email them a link to set their own password."}</p>
       </div>
       <Submit className="btn-primary w-full sm:w-auto" pendingText="Adding…">{submitLabel}</Submit>
     </ActionForm>

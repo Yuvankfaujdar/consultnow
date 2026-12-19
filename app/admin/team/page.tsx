@@ -30,8 +30,8 @@ export default async function AdminTeam() {
           <h2 className="text-lg font-semibold">Add a team member</h2>
           {v.isOwner ? (
             <>
-              <p className="mb-5 mt-1 text-sm text-slate-500">They choose their own password on first sign-in.</p>
-              <AddMemberForm action={addAdminMember} submitLabel="Add member" hint="No email is sent yet. Share it with them yourself." />
+              <p className="mb-5 mt-1 text-sm text-slate-500">We email them a link to set their own password, or you can give them a temporary one.</p>
+              <AddMemberForm action={addAdminMember} submitLabel="Add member" hint="No email is sent. Share this password with them. They choose their own when they first sign in." />
             </>
           ) : (
             <p className="mt-1 text-sm text-slate-500">Only a main admin can add or remove team members.</p>

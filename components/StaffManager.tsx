@@ -48,9 +48,9 @@ export async function StaffManager({
         <section className="rounded-card bg-white p-6">
           <h2 className="text-lg font-semibold">Add a staff member</h2>
           <p className="mb-5 mt-1 text-sm text-slate-500">
-            Share the email and temporary password with them. They choose their own password when they first sign in.
+            We email them a link to set their own password. Or set a temporary password and share it with them yourself.
           </p>
-          <AddMemberForm action={addStaff} hidden={hidden} submitLabel="Add staff member" hint="No email is sent yet. Use Generate for a strong password." />
+          <AddMemberForm action={addStaff} hidden={hidden} submitLabel="Add staff member" hint="No email is sent. Share this password with them. They choose their own when they first sign in." />
         </section>
       </div>
       <aside className="space-y-5 rounded-card bg-white p-6">
