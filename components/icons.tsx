@@ -1,3 +1,5 @@
+import { BRAND_NAME } from "@/lib/brand";
+
 /** Stroke icons from the redesign. */
 type P = { className?: string; size?: number };
 const base = (size = 18) => ({
@@ -65,12 +67,14 @@ export const Icon = {
 };
 export type IconName = keyof typeof Icon;
 
-export function Logo({ name = "ConsultNow" }: { name?: string }) {
+export function Logo({ name = BRAND_NAME }: { name?: string }) {
   return (
     <span className="flex items-center gap-2 font-semibold tracking-tight text-ink">
-      <span className="grid h-[26px] w-[26px] place-items-center rounded-lg bg-brand-600 text-white">
-        <Icon.plus size={14} />
-      </span>
+      <svg viewBox="0 0 64 64" width={26} height={26} aria-hidden="true" className="shrink-0">
+        <rect width="64" height="64" rx="14" className="fill-brand-600" />
+        <path d="M14 18a6 6 0 0 1 6-6h24a6 6 0 0 1 6 6v18a6 6 0 0 1-6 6H29l-9 8v-8a6 6 0 0 1-6-6z" fill="#fff" />
+        <path d="M32 18v18M23 27h18" strokeWidth={5.5} strokeLinecap="round" className="stroke-brand-600" />
+      </svg>
       {name}
     </span>
   );

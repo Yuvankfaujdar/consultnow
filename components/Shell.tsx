@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Logo } from "@/components/icons";
 import { SideNav, TabBar, type NavItem } from "@/components/ShellNav";
+import { BRAND_NAME } from "@/lib/brand";
 
 export type { NavItem };
 
@@ -18,7 +19,7 @@ export function Shell({
   home: string;
   children: React.ReactNode;
 }) {
-  const name = process.env.NEXT_PUBLIC_PLATFORM_NAME ?? "ConsultNow";
+  const name = BRAND_NAME;
   const signOut = (
     <form action="/auth/signout" method="post">
       <button className="text-[13px] font-semibold text-brand-600 hover:text-brand-700">Sign out</button>

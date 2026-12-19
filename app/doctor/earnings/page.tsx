@@ -29,7 +29,7 @@ export default async function DoctorEarnings() {
 
   return (
     <>
-      <PageHeader title="Earnings" sub="Patients pay ConsultNow. Your share is sent to you after each consultation." />
+      <PageHeader title="Earnings" sub="Patients pay Book My Consult. Your share is sent to you after each consultation." />
       <div className="grid gap-4 md:grid-cols-3">
         <Stat dark label="Ready to be paid to you" value={formatINR(readyNow)} sub={`${d?.due.length ?? 0} consultations · to ${to}`} />
         <Stat label={`${formatInTimeZone(new Date(), tz, "MMMM")} so far`} value={formatINR(earned)} sub={`${m.length} consultations`} />

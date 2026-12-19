@@ -3,8 +3,9 @@ import { Suspense } from "react";
 import "@fontsource-variable/inter";
 import "./globals.css";
 import { NavProgress } from "@/components/NavProgress";
+import { BRAND_NAME } from "@/lib/brand";
 
-const name = process.env.NEXT_PUBLIC_PLATFORM_NAME ?? "ConsultNow";
+const name = BRAND_NAME;
 
 export const metadata: Metadata = {
   title: { default: name, template: `%s · ${name}` },

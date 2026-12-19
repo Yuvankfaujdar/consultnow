@@ -11,7 +11,7 @@ export default async function AdminTeam() {
   const owners = env.adminEmails();
   return (
     <>
-      <PageHeader title="Team" sub="People who run ConsultNow with you. Members get full admin access." />
+      <PageHeader title="Team" sub="People who run Book My Consult with you. Members get full admin access." />
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(300px,2fr)]">
         <section className="rounded-card bg-white px-6 pb-5 pt-2">
           <ul>

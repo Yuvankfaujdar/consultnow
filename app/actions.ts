@@ -457,8 +457,8 @@ async function createTeamLogin(email: string, password: string, byAdmin: boolean
       db().from("doctor_users").select("user_id").eq("user_id", existing).maybeSingle(),
       db().from("admin_users").select("user_id").eq("user_id", existing).maybeSingle(),
     ]);
-    if (must(doc) || must(member)) throw new Error("This email already has a ConsultNow login. Use a different email.");
-    if (!byAdmin) throw new Error("This email already has an account. Ask the ConsultNow admin to add this person.");
+    if (must(doc) || must(member)) throw new Error("This email already has a Book My Consult login. Use a different email.");
+    if (!byAdmin) throw new Error("This email already has an account. Ask the Book My Consult admin to add this person.");
     if (password) {
       const r = await db().auth.admin.updateUserById(existing, { password, email_confirm: true, user_metadata: meta });
       if (r.error) throw new Error(r.error.message);

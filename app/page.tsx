@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Icon, Logo } from "@/components/icons";
 import { SiteFooter } from "@/components/SiteFooter";
+import { BRAND_NAME } from "@/lib/brand";
 
 const FEATURES = [
   { icon: "calendar", title: "Your booking link", text: "Share it on WhatsApp, Instagram or your Google profile. Patients book in under a minute." },
@@ -9,7 +10,7 @@ const FEATURES = [
 ] as const;
 
 export default function Home() {
-  const name = process.env.NEXT_PUBLIC_PLATFORM_NAME ?? "ConsultNow";
+  const name = BRAND_NAME;
   return (
     <div className="min-h-screen">
       <header className="mx-auto flex max-w-[1120px] items-center justify-between px-5 py-5 sm:px-6">

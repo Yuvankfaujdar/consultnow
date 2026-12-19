@@ -1,3 +1,5 @@
+import { BRAND_NAME } from "./brand";
+
 function req(name: string) {
   // Trim: a value pasted into Vercel often carries a stray space or newline,
   // which makes Razorpay answer "Authentication failed".
@@ -8,7 +10,7 @@ function req(name: string) {
 
 export const env = {
   appUrl: () => (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, ""),
-  platformName: () => process.env.NEXT_PUBLIC_PLATFORM_NAME ?? "ConsultNow",
+  platformName: () => BRAND_NAME,
   adminEmails: () =>
     (process.env.ADMIN_EMAILS ?? "")
       .split(",")
