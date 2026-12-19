@@ -12,9 +12,10 @@ import { Badge, PageHeader, Section } from "@/components/ui";
 import { inviteDoctorLogin, setupDoctorCalendar } from "@/app/actions";
 import type { Doctor } from "@/lib/types";
 
-export default async function DoctorPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ created?: string }> }) {
+export default async function DoctorPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ created?: string; notes?: string }> }) {
   const { id } = await params;
-  const { created } = await searchParams;
+  const { created, notes: rawNotes } = await searchParams;
+  const notes = parseNotes(rawNotes);
   const doctor = must(await db().from("doctors").select("*").eq("id", id).maybeSingle()) as Doctor | null;
   if (!doctor) notFound();
   const [google, logins] = await Promise.all([
@@ -32,7 +33,15 @@ export default async function DoctorPage({ params, searchParams }: { params: Pro
       />
       {created && (
         <div className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
-          Doctor created. Next: create their calendar, add a consultation type and weekly hours, then share <b>{url}</b>.
+          <p className="font-medium">Doctor created. Share their booking page: <b>{url}</b></p>
+          {notes.length > 0 && (
+            <ul className="mt-2 space-y-1">
+              {notes.map((x, i) => (
+                <li key={i} className={x.ok ? "" : "text-red-700"}>{x.ok ? "✓" : "✗"} {x.text}</li>
+              ))}
+            </ul>
+          )}
+          {notes.some((x) => !x.ok) && <p className="mt-2">Fix what failed, then use the buttons below to retry.</p>}
         </div>
       )}
 
@@ -81,4 +90,14 @@ export default async function DoctorPage({ params, searchParams }: { params: Pro
       </div>
     </>
   );
+}
+
+function parseNotes(raw?: string): { ok: boolean; text: string }[] {
+  if (!raw) return [];
+  try {
+    const v = JSON.parse(raw);
+    return Array.isArray(v) ? v.filter((x) => typeof x?.text === "string").map((x) => ({ ok: !!x.ok, text: String(x.text).slice(0, 300) })) : [];
+  } catch {
+    return [];
+  }
 }

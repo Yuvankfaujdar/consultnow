@@ -32,8 +32,13 @@ async function run(fn: () => Promise<string | void>): Promise<ActionResult> {
     return { ok: ok || "Saved" };
   } catch (e) {
     if (e && typeof e === "object" && "digest" in e && String((e as { digest: string }).digest).startsWith("NEXT_REDIRECT")) throw e;
-    return { error: (e as Error).message };
+    return { error: friendlyError((e as Error).message) };
   }
+}
+
+function friendlyError(m: string) {
+  if (/invalid_grant/i.test(m)) return "The Google connection has expired. Reconnect Google in Admin → Settings, then try again.";
+  return m;
 }
 
 function revalidateDoctor(doctorId: string) {
@@ -51,6 +56,7 @@ function slugify(x: string) {
 
 export async function saveDoctor(_: ActionResult, fd: FormData): Promise<ActionResult> {
   let createdId: string | null = null;
+  let setupNotes: SetupNote[] = [];
   const res = await run(async () => {
     await requireAdmin();
     const id = s(fd, "id");
@@ -96,12 +102,74 @@ export async function saveDoctor(_: ActionResult, fd: FormData): Promise<ActionR
       if (r.error.message.includes("doctors_slug_key")) throw new Error("That page link is already used by another doctor");
       throw new Error(r.error.message);
     }
-    if (!id) createdId = r.data.id;
+    if (!id) {
+      createdId = r.data.id;
+      setupNotes = await finishNewDoctor(r.data.id, fd);
+    }
     revalidateDoctor(r.data.id);
     revalidatePath("/admin/doctors");
   });
-  if (createdId) redirect(`/admin/doctors/${createdId}?created=1`);
+  if (createdId) redirect(`/admin/doctors/${createdId}?created=1&notes=${encodeURIComponent(JSON.stringify(setupNotes))}`);
   return res;
+}
+
+type SetupNote = { ok: boolean; text: string };
+
+/**
+ * After a new doctor is created: add their first consultation and weekly hours (both
+ * optional), create and share their Google calendar, and email the login invite. A step
+ * that fails doesn't undo the doctor; the doctor page shows it so it can be retried.
+ */
+async function finishNewDoctor(doctorId: string, fd: FormData): Promise<SetupNote[]> {
+  const notes: SetupNote[] = [];
+  const step = async (fn: () => Promise<string | null>, failLabel: string) => {
+    try {
+      const t = await fn();
+      if (t) notes.push({ ok: true, text: t });
+    } catch (e) {
+      notes.push({ ok: false, text: `${failLabel}: ${friendlyError((e as Error).message)}` });
+    }
+  };
+
+  await step(async () => {
+    const price = s(fd, "first_price");
+    if (!price) return null;
+    const name = s(fd, "first_name") || "Online consultation";
+    must(
+      await db().from("consultation_types").insert({
+        doctor_id: doctorId,
+        name,
+        description: "",
+        pricing_mode: "slot",
+        duration_minutes: n(fd, "first_duration") ?? 15,
+        price_paise: rupeesToPaise(price),
+        minute_step: 5,
+        is_active: true,
+        sort_order: 0,
+      }),
+    );
+    return `Added "${name}" at ${formatINR(rupeesToPaise(price))}`;
+  }, "Couldn't add the consultation");
+
+  await step(async () => {
+    const ranges = parseRanges(s(fd, "hours"));
+    const days = fd.getAll("hours_days").map(Number).filter((d) => d >= 0 && d <= 6);
+    if (!ranges.length || !days.length) return null;
+    const rows = days.flatMap((wd) => ranges.map((r) => ({ doctor_id: doctorId, weekday: wd, start_time: r.start, end_time: r.end === "24:00" ? "23:59" : r.end })));
+    must(await db().from("availability_rules").insert(rows));
+    return "Weekly hours saved";
+  }, "Couldn't save the weekly hours");
+
+  const doctor = must(await db().from("doctors").select("*").eq("id", doctorId).single()) as Doctor;
+  await step(async () => {
+    if (!(await gcal.googleConnection())) throw new Error("Google isn't connected yet. Connect it in Admin → Settings");
+    const calendarId = await gcal.createDoctorCalendar(doctor);
+    must(await db().from("doctors").update({ google_calendar_id: calendarId }).eq("id", doctor.id));
+    return `Calendar created and shared with ${doctor.email}`;
+  }, "Couldn't create the calendar");
+
+  await step(() => sendDoctorInvite(doctor), "Couldn't send the login invite");
+  return notes;
 }
 
 export async function setupDoctorCalendar(_: ActionResult, fd: FormData): Promise<ActionResult> {
@@ -123,25 +191,32 @@ export async function inviteDoctorLogin(_: ActionResult, fd: FormData): Promise<
   return run(async () => {
     await requireAdmin();
     const doctor = must(await db().from("doctors").select("id, email").eq("id", s(fd, "doctor_id")).single());
-    const redirectTo = `${env.appUrl()}/auth/callback?next=/auth/set-password`;
-    const inv = await db().auth.admin.inviteUserByEmail(doctor.email, { redirectTo });
-    let userId = inv.data.user?.id;
-    if (inv.error) {
-      // Already has an account: link it and send a password-reset link instead.
-      for (let page = 1; page <= 20 && !userId; page++) {
-        const { data } = await db().auth.admin.listUsers({ page, perPage: 200 });
-        userId = data.users.find((u) => u.email?.toLowerCase() === doctor.email)?.id;
-        if (data.users.length < 200) break;
-      }
-      if (!userId) throw new Error(inv.error.message);
-      if (await isTeamLogin(userId)) {
-        throw new Error("This email already belongs to clinic staff or an admin team member. Give the doctor a different email.");
-      }
-      await db().auth.resetPasswordForEmail(doctor.email, { redirectTo });
-    }
-    must(await db().from("doctor_users").upsert({ user_id: userId!, doctor_id: doctor.id, role: "owner", email: doctor.email }));
-    return `Login invite sent to ${doctor.email}`;
+    const msg = await sendDoctorInvite(doctor);
+    revalidatePath(`/admin/doctors/${doctor.id}`);
+    return msg;
   });
+}
+
+/** Emails the doctor a link to set their password, and links the login to the doctor. */
+async function sendDoctorInvite(doctor: { id: string; email: string }) {
+  const redirectTo = `${env.appUrl()}/auth/callback?next=/auth/set-password`;
+  if (env.adminEmails().includes(doctor.email)) {
+    throw new Error("This doctor's email is an admin email. Give the doctor a different email.");
+  }
+  const inv = await db().auth.admin.inviteUserByEmail(doctor.email, { redirectTo });
+  let userId = inv.data.user?.id;
+  if (inv.error) {
+    // Already has an account: link it and send a password-reset link instead.
+    userId = (await findAuthUserId(doctor.email)) ?? undefined;
+    if (!userId) throw new Error(inv.error.message);
+    if (await isTeamLogin(userId)) {
+      throw new Error("This email already belongs to clinic staff or an admin team member. Give the doctor a different email.");
+    }
+    const r = await db().auth.resetPasswordForEmail(doctor.email, { redirectTo });
+    if (r.error) throw new Error(r.error.message);
+  }
+  must(await db().from("doctor_users").upsert({ user_id: userId!, doctor_id: doctor.id, role: "owner", email: doctor.email }));
+  return `Login invite emailed to ${doctor.email}`;
 }
 
 async function findAuthUserId(email: string) {

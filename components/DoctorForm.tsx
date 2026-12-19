@@ -12,6 +12,8 @@ function F({ label, hint, children, wide }: { label: string; hint?: string; chil
   );
 }
 
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
 export function DoctorForm({ doctor }: { doctor?: Doctor }) {
   const d = doctor;
   return (
@@ -64,12 +66,40 @@ export function DoctorForm({ doctor }: { doctor?: Doctor }) {
         <F label="Timezone"><input name="timezone" className="input" defaultValue={d?.timezone ?? "Asia/Kolkata"} /></F>
       </fieldset>
 
+      {!d && (
+        <>
+          <fieldset className="grid gap-4 sm:grid-cols-3">
+            <legend className="mb-1 text-sm font-semibold text-slate-900">First consultation</legend>
+            <p className="-mt-1 mb-2 text-sm text-slate-500 sm:col-span-3">Leave the price empty to add consultations later. You can add per-minute pricing and more types on the next page.</p>
+            <F label="Name"><input name="first_name" className="input" defaultValue="Online consultation" /></F>
+            <F label="Slot length (minutes)"><input name="first_duration" type="number" min={5} max={240} className="input" defaultValue={15} /></F>
+            <F label="Price (₹)"><input name="first_price" inputMode="decimal" className="input" placeholder="500" /></F>
+          </fieldset>
+
+          <fieldset className="space-y-3">
+            <legend className="mb-1 text-sm font-semibold text-slate-900">Weekly hours (optional)</legend>
+            <p className="-mt-1 text-sm text-slate-500">Patients can only book inside these hours. Leave empty to set them later.</p>
+            <div className="flex flex-wrap gap-4">
+              {DAYS.map((label, wd) => (
+                <label key={label} className="flex items-center gap-1.5 text-sm">
+                  <input type="checkbox" name="hours_days" value={wd} defaultChecked={wd >= 1 && wd <= 6} /> {label}
+                </label>
+              ))}
+            </div>
+            <input name="hours" className="input max-w-md" placeholder="10:00-13:00, 17:00-20:00" />
+          </fieldset>
+        </>
+      )}
+
       <div className="flex flex-wrap gap-6">
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="is_active" defaultChecked={d?.is_active ?? true} /> Accepting bookings</label>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="can_self_manage" defaultChecked={d?.can_self_manage ?? false} /> Doctor can edit their own pricing and hours</label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="can_self_manage" defaultChecked={d?.can_self_manage ?? true} /> Doctor can edit their own pricing, consultations, hours and time off</label>
       </div>
 
-      <Submit>{d ? "Save doctor" : "Create doctor"}</Submit>
+      <div>
+        <Submit pendingText={d ? "Saving…" : "Creating and sending invites…"}>{d ? "Save doctor" : "Create doctor"}</Submit>
+        {!d && <p className="hint mt-2">Creating the doctor also creates their Google calendar and emails them a login invite.</p>}
+      </div>
     </ActionForm>
   );
 }
