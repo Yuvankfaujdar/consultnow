@@ -9,7 +9,7 @@ import { TempPasswordForm } from "@/components/TempPasswordForm";
 import { DoctorScheduleManager } from "@/components/manage";
 import { StaffManager } from "@/components/StaffManager";
 import { Badge, PageHeader, Section } from "@/components/ui";
-import { inviteDoctorLogin, setupDoctorCalendar } from "@/app/actions";
+import { inviteDoctorLogin, setDoctorActive, setupDoctorCalendar } from "@/app/actions";
 import type { Doctor } from "@/lib/types";
 
 export default async function DoctorPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ created?: string; notes?: string }> }) {
@@ -18,10 +18,12 @@ export default async function DoctorPage({ params, searchParams }: { params: Pro
   const notes = parseNotes(rawNotes);
   const doctor = must(await db().from("doctors").select("*").eq("id", id).maybeSingle()) as Doctor | null;
   if (!doctor) notFound();
-  const [google, logins] = await Promise.all([
+  const [google, logins, upcoming] = await Promise.all([
     googleConnection().catch(() => null),
     db().from("doctor_users").select("user_id", { count: "exact", head: true }).eq("doctor_id", id).eq("role", "owner"),
+    db().from("bookings").select("id", { count: "exact", head: true }).eq("doctor_id", id).eq("status", "confirmed").gt("starts_at", new Date().toISOString()),
   ]);
+  const upcomingCount = upcoming.count ?? 0;
   const url = `${env.appUrl()}/d/${doctor.slug}`;
 
   return (
@@ -31,6 +33,19 @@ export default async function DoctorPage({ params, searchParams }: { params: Pro
         sub={doctor.specialization}
         action={<a href={url} target="_blank" rel="noreferrer" className="btn-secondary">View booking page ↗</a>}
       />
+      {doctor.deactivated_at && (
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900">
+          <p>
+            <b>Deactivated</b> on {new Date(doctor.deactivated_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}.
+            Their booking page is offline and they and their staff can&apos;t sign in. All past bookings and payouts are kept.
+          </p>
+          <ActionForm action={setDoctorActive}>
+            <input type="hidden" name="doctor_id" value={doctor.id} />
+            <input type="hidden" name="activate" value="1" />
+            <Submit className="btn-secondary btn-sm" pendingText="Reactivating…">Reactivate doctor</Submit>
+          </ActionForm>
+        </div>
+      )}
       {created && (
         <div className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
           <p className="font-medium">Doctor created. Share their booking page: <b>{url}</b></p>
@@ -88,6 +103,25 @@ export default async function DoctorPage({ params, searchParams }: { params: Pro
       <div className="mt-6">
         <Section title="Profile & settings"><DoctorForm doctor={doctor} /></Section>
       </div>
+
+      {!doctor.deactivated_at && (
+        <div className="mt-6">
+          <Section
+            title="Deactivate doctor"
+            sub="Takes their booking page offline, stops new bookings and blocks their and their staff's logins. Past bookings, notes and payouts are kept, and you can reactivate any time."
+          >
+            {upcomingCount > 0 && (
+              <p className="mb-3 rounded-xl bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900">
+                They have {upcomingCount} upcoming paid consultation{upcomingCount === 1 ? "" : "s"}. Deactivating doesn&apos;t cancel or refund them. Cancel them from Bookings first if they won&apos;t happen.
+              </p>
+            )}
+            <ActionForm action={setDoctorActive} confirm={`Deactivate ${doctor.full_name}? Their booking page and logins will stop working.`}>
+              <input type="hidden" name="doctor_id" value={doctor.id} />
+              <Submit className="btn-danger btn-sm" pendingText="Deactivating…">Deactivate doctor</Submit>
+            </ActionForm>
+          </Section>
+        </div>
+      )}
     </>
   );
 }

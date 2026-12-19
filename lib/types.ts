@@ -25,6 +25,7 @@ export type Doctor = {
   booking_window_days: number;
   can_self_manage: boolean;
   is_active: boolean;
+  deactivated_at: string | null;
   created_at: string;
 };
 

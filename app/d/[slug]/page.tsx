@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 async function load(slug: string) {
   const doctor = must(
-    await db().from("doctors").select(PUBLIC_DOCTOR_FIELDS).eq("slug", slug).eq("is_active", true).maybeSingle(),
+    await db().from("doctors").select(PUBLIC_DOCTOR_FIELDS).eq("slug", slug).eq("is_active", true).is("deactivated_at", null).maybeSingle(),
   ) as PublicDoctor | null;
   if (!doctor) return null;
   const types = must(

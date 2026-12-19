@@ -22,12 +22,13 @@ export async function getViewer(): Promise<Viewer | null> {
 
   const [{ data: member }, { data: link }] = await Promise.all([
     db().from("admin_users").select("user_id").eq("user_id", user.id).maybeSingle(),
-    db().from("doctor_users").select("doctor_id, role, doctors(can_self_manage, is_active)").eq("user_id", user.id).maybeSingle(),
+    db().from("doctor_users").select("doctor_id, role, doctors(can_self_manage, is_active, deactivated_at)").eq("user_id", user.id).maybeSingle(),
   ]);
   if (member) return { kind: "admin", userId: user.id, email, isOwner: false, mustChangePassword };
 
-  const doc = (link as { doctor_id: string; role: "owner" | "staff"; doctors: { can_self_manage: boolean; is_active: boolean } | null } | null);
-  if (doc?.doctors) {
+  const doc = (link as { doctor_id: string; role: "owner" | "staff"; doctors: { can_self_manage: boolean; is_active: boolean; deactivated_at: string | null } | null } | null);
+  // A deactivated doctor and their staff can no longer sign in.
+  if (doc?.doctors && !doc.doctors.deactivated_at) {
     const role = doc.role === "staff" ? "staff" : "owner";
     return {
       kind: "doctor",

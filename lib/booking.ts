@@ -73,7 +73,7 @@ export async function loadDoctorAndType(doctorId: string, typeId: string) {
   const type = must(
     await db().from("consultation_types").select("*").eq("id", typeId).eq("doctor_id", doctorId).maybeSingle(),
   ) as ConsultationType | null;
-  if (!doctor || !doctor.is_active) throw new BusinessError("This doctor is not taking bookings right now");
+  if (!doctor || !doctor.is_active || doctor.deactivated_at) throw new BusinessError("This doctor is not taking bookings right now");
   if (!type || !type.is_active) throw new BusinessError("This consultation type is not available");
   return { doctor, type };
 }

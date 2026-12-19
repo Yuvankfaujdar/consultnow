@@ -172,6 +172,28 @@ async function finishNewDoctor(doctorId: string, fd: FormData): Promise<SetupNot
   return notes;
 }
 
+/**
+ * Deactivating keeps every booking, note and payout, but takes the booking page down,
+ * stops new bookings and blocks the doctor's and their staff's logins.
+ */
+export async function setDoctorActive(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  return run(async () => {
+    await requireAdmin();
+    const id = s(fd, "doctor_id");
+    const activate = s(fd, "activate") === "1";
+    must(
+      await db()
+        .from("doctors")
+        .update(activate ? { deactivated_at: null, is_active: true } : { deactivated_at: new Date().toISOString(), is_active: false })
+        .eq("id", id),
+    );
+    revalidateDoctor(id);
+    revalidatePath("/admin/doctors");
+    revalidatePath("/admin");
+    return activate ? "Doctor reactivated. Their booking page and logins work again." : "Doctor deactivated. Their booking page and logins are switched off.";
+  });
+}
+
 export async function setupDoctorCalendar(_: ActionResult, fd: FormData): Promise<ActionResult> {
   return run(async () => {
     await requireAdmin();

@@ -5,7 +5,9 @@ import { Badge, Empty, PageHeader } from "@/components/ui";
 import type { Doctor } from "@/lib/types";
 
 export default async function DoctorsPage() {
-  const doctors = must(await db().from("doctors").select("*").order("created_at", { ascending: false })) as Doctor[];
+  const all = must(await db().from("doctors").select("*").order("created_at", { ascending: false })) as Doctor[];
+  // Deactivated doctors go to the bottom.
+  const doctors = [...all.filter((d) => !d.deactivated_at), ...all.filter((d) => d.deactivated_at)];
   return (
     <>
       <PageHeader title="Doctors" sub="Each doctor gets their own booking page to share with patients." action={<Link href="/admin/doctors/new" className="btn-primary">Add doctor</Link>} />
@@ -19,7 +21,7 @@ export default async function DoctorsPage() {
             </thead>
             <tbody>
               {doctors.map((d) => (
-                <tr key={d.id}>
+                <tr key={d.id} className={d.deactivated_at ? "opacity-60" : undefined}>
                   <td>
                     <div className="font-semibold">{d.full_name}</div>
                     <div className="text-xs text-slate-500">{d.specialization || d.qualifications}</div>
@@ -27,7 +29,7 @@ export default async function DoctorsPage() {
                   <td><a className="link text-xs" href={`/d/${d.slug}`} target="_blank" rel="noreferrer">{env.appUrl().replace(/^https?:\/\//, "")}/d/{d.slug}</a></td>
                   <td className="tabular-nums">{d.commission_bps / 100}%</td>
                   <td className="space-x-1">
-                    {!d.is_active && <Badge color="slate">Inactive</Badge>}
+                    {d.deactivated_at ? <Badge color="red">Deactivated</Badge> : !d.is_active && <Badge color="slate">Not taking bookings</Badge>}
                     {d.google_calendar_id ? <Badge color="green">Calendar</Badge> : <Badge color="amber">No calendar</Badge>}
                     {d.razorpay_account_id || d.payout_upi_id || d.bank_account_number ? <Badge color="green">Payout details</Badge> : <Badge color="amber">No payout details</Badge>}
                   </td>
