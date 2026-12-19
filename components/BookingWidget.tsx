@@ -348,6 +348,10 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
             ) : price.amountPaise === 0 ? "Confirm booking" : `Pay ${formatINR(price.amountPaise)}`}
           </button>
           <p className="text-center text-xs text-slate-500">Secure payment by Razorpay · UPI, cards, net banking</p>
+          <p className="text-center text-xs text-slate-500">
+            By continuing you agree to the <a href="/terms" target="_blank" className="underline">terms</a> and{" "}
+            <a href="/refund-policy" target="_blank" className="underline">refund policy</a>.
+          </p>
         </form>
       )}
     </div>

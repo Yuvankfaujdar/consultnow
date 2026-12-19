@@ -1,3 +1,4 @@
+import { SiteFooter } from "@/components/SiteFooter";
 import Link from "next/link";
 import { env } from "@/lib/env";
 import { BookingWidget } from "@/components/BookingWidget";
@@ -80,7 +81,7 @@ export function DoctorPageView({ data }: { data: { doctor: PublicDoctor; types: 
           <p className="mt-8 text-[13px] text-slate-500">Not for emergencies. In an emergency, call 112.</p>
         </section>
       </main>
-      <p className="pb-8 text-center text-xs text-slate-400">Powered by {env.platformName()}</p>
+      <SiteFooter name={env.platformName()} />
     </div>
   );
 }

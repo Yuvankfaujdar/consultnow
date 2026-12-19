@@ -96,7 +96,8 @@ export default async function BookingStatus({ params }: { params: Promise<{ toke
         <p className="text-center text-xs leading-relaxed text-slate-500">
           Booking {b.id.slice(0, 8).toUpperCase()} · {env.platformName()}
           <br />
-          Need to change the time? Reply to the invite email.
+          Need to change the time or cancel? Reply to the invite email.{" "}
+          <a href="/refund-policy" className="underline">Refund policy</a> · <a href="/contact" className="underline">Contact</a>
         </p>
       </div>
     </div>

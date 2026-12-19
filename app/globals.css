@@ -38,3 +38,11 @@
   .link { @apply font-semibold text-brand-600 hover:text-brand-700; }
   .chip { @apply inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-[13px] font-medium; }
 }
+
+/* Policy pages */
+.legal h1 { font-size: 32px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; }
+.legal h2 { margin-top: 2rem; font-size: 18px; font-weight: 600; }
+.legal p, .legal li { margin-top: 0.75rem; font-size: 15px; line-height: 1.65; color: rgb(51 65 85); }
+.legal ul { margin-top: 0.5rem; list-style: disc; padding-left: 1.25rem; }
+.legal li { margin-top: 0.4rem; }
+.legal a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }

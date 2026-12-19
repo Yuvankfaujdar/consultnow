@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Icon, Logo } from "@/components/icons";
+import { SiteFooter } from "@/components/SiteFooter";
 
 const FEATURES = [
   { icon: "calendar", title: "Your booking link", text: "Share it on WhatsApp, Instagram or your Google profile. Patients book in under a minute." },
@@ -35,6 +36,7 @@ export default function Home() {
           })}
         </div>
       </main>
+      <SiteFooter name={name} />
     </div>
   );
 }
