@@ -1,5 +1,7 @@
 function req(name: string) {
-  const v = process.env[name];
+  // Trim: a value pasted into Vercel often carries a stray space or newline,
+  // which makes Razorpay answer "Authentication failed".
+  const v = process.env[name]?.trim();
   if (!v) throw new Error(`Missing environment variable ${name}. See .env.example.`);
   return v;
 }
@@ -31,7 +33,7 @@ export function configStatus() {
     supabase: has("NEXT_PUBLIC_SUPABASE_URL") && has("SUPABASE_SERVICE_ROLE_KEY"),
     razorpay: has("RAZORPAY_KEY_ID") && has("RAZORPAY_KEY_SECRET"),
     razorpayWebhook: has("RAZORPAY_WEBHOOK_SECRET"),
-    razorpayLive: (process.env.RAZORPAY_KEY_ID ?? "").startsWith("rzp_live_"),
+    razorpayLive: (process.env.RAZORPAY_KEY_ID ?? "").trim().startsWith("rzp_live_"),
     google: has("GOOGLE_CLIENT_ID") && has("GOOGLE_CLIENT_SECRET"),
     admins: env.adminEmails().length > 0,
     cron: has("CRON_SECRET"),
