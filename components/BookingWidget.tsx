@@ -32,6 +32,31 @@ function loadRazorpay() {
   });
 }
 
+type Period = "Morning" | "Afternoon" | "Evening";
+const PERIODS: Period[] = ["Morning", "Afternoon", "Evening"];
+
+/** Quick picks for the reason, tuned for a dermatology practice. */
+const CONCERNS = ["Acne", "Hair fall", "Pigmentation", "Rash or itching", "Eczema or psoriasis", "Fungal infection", "Skin allergy", "Follow-up"];
+
+/** Indian 10-digit numbers get +91; anything with a country code is kept as typed. */
+function fullPhone(raw: string) {
+  const t = raw.trim();
+  if (t.startsWith("+")) return t;
+  const digits = t.replace(/\D/g, "").replace(/^0+/, "");
+  return digits.length === 10 ? `+91${digits}` : t;
+}
+
+/** Pinned to the bottom of the screen while the booking card is in view. */
+function StickyBar({ children, column }: { children: React.ReactNode; column?: boolean }) {
+  return (
+    <div
+      className={`sticky bottom-0 z-10 -mx-5 -mb-5 mt-6 border-t border-slate-200 bg-white px-5 pb-[max(16px,env(safe-area-inset-bottom))] pt-3 sm:-mx-7 sm:-mb-7 sm:px-7 sm:rounded-b-[24px] ${column ? "flex flex-col gap-2" : "flex items-center gap-3.5"}`}
+    >
+      {children}
+    </div>
+  );
+}
+
 export function BookingWidget({ doctor, types, platformName }: Props) {
   const router = useRouter();
   const tz = doctor.timezone;
@@ -52,6 +77,8 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
   const [err, setErr] = useState("");
   const [showAllTypes, setShowAllTypes] = useState(false);
   const [form, setForm] = useState({ fullName: "", email: "", phone: "", age: "", gender: "", reason: "", consent: false });
+  const [concerns, setConcerns] = useState<string[]>([]);
+  const [period, setPeriod] = useState<Period | null>(null);
 
   useEffect(() => {
     if (type) setMinutes(minuteOptions(type)[0]);
@@ -100,11 +127,11 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
           patient: {
             fullName: form.fullName,
             email: form.email,
-            phone: form.phone,
+            phone: fullPhone(form.phone),
             age: form.age ? Number(form.age) : undefined,
             gender: form.gender || undefined,
           },
-          reason: form.reason,
+          reason: [concerns.join(", "), form.reason.trim()].filter(Boolean).join(". "),
           consent: form.consent,
         }),
       });
@@ -154,15 +181,13 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
 
   const chipOn = "border-brand-600 bg-brand-600 text-white";
   const chipOff = "border-slate-200 bg-white text-ink hover:border-slate-400";
+  const softOn = "border-brand-600 bg-brand-50 text-brand-700 ring-1 ring-brand-600";
   const shownTypes = showAllTypes || types.length <= 5 ? types : types.slice(0, 4);
   const hour = (iso: string) => Number(formatInTimeZone(new Date(iso), tz, "H"));
-  const groups = slots
-    ? ([
-        ["Morning", slots.filter((x) => hour(x) < 12)],
-        ["Afternoon", slots.filter((x) => hour(x) >= 12 && hour(x) < 17)],
-        ["Evening", slots.filter((x) => hour(x) >= 17)],
-      ] as const).filter(([, l]) => l.length > 0)
-    : [];
+  const byPeriod: Record<Period, string[]> = { Morning: [], Afternoon: [], Evening: [] };
+  for (const x of slots ?? []) byPeriod[hour(x) < 12 ? "Morning" : hour(x) < 17 ? "Afternoon" : "Evening"].push(x);
+  const activePeriod: Period = period && byPeriod[period].length ? period : PERIODS.find((p) => byPeriod[p].length) ?? "Morning";
+  const shown = byPeriod[activePeriod];
   const priceNote =
     type.pricing_mode === "per_minute"
       ? `· ${formatINR(type.per_minute_paise ?? 0)}/min × ${price.minutes}`
@@ -256,102 +281,149 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
             })}
           </div>
 
-          {/* 3. Time */}
+          {/* 3. Time of day, then slots that scroll sideways */}
           {loadErr && <p className="mt-4 text-sm text-red-600">{loadErr}</p>}
           {slots === null ? (
-            <div className="mt-6 grid grid-cols-4 gap-1.5">{Array.from({ length: 8 }).map((_, i) => <div key={i} className="h-11 animate-pulse rounded-xl bg-slate-100" />)}</div>
+            <>
+              <div className="mt-5 grid grid-cols-3 gap-2">{Array.from({ length: 3 }).map((_, i) => <div key={i} className="h-14 animate-pulse rounded-[14px] bg-slate-100" />)}</div>
+              <div className="mt-3.5 flex gap-2 overflow-hidden">{Array.from({ length: 5 }).map((_, i) => <div key={i} className="h-12 w-[84px] shrink-0 animate-pulse rounded-xl bg-slate-100" />)}</div>
+            </>
           ) : slots.length === 0 ? (
             <p className="mt-6 rounded-2xl bg-slate-50 p-5 text-center text-sm text-slate-500">No times left on this day. Try another date.</p>
           ) : (
-            groups.map(([label, list], gi) => (
-              <div key={label}>
-                <div className="mb-2.5 mt-5 flex items-baseline justify-between">
-                  <span className="text-[13px] font-semibold">{label}</span>
-                  {gi === 0 && <span className="text-xs text-slate-500">{tzLabel}</span>}
-                </div>
-                <div className="grid grid-cols-4 gap-1.5">
-                  {list.map((x) => (
-                    <button key={x} type="button" onClick={() => setSlot(x)} aria-pressed={x === slot}
-                      className={`min-h-[44px] rounded-xl border text-sm font-medium ${x === slot ? chipOn : chipOff}`}>
-                      {formatInTimeZone(new Date(x), tz, "h:mm")}
+            <>
+              <div className="mt-5 grid grid-cols-3 gap-2" role="tablist" aria-label="Time of day">
+                {PERIODS.map((p) => {
+                  const n = byPeriod[p].length;
+                  const on = p === activePeriod;
+                  return (
+                    <button key={p} type="button" role="tab" aria-selected={on} disabled={n === 0} onClick={() => setPeriod(p)}
+                      className={`flex min-h-[56px] flex-col items-center justify-center gap-0.5 rounded-[14px] border transition ${on ? "border-brand-600 bg-brand-50 text-brand-700 ring-1 ring-brand-600" : n === 0 ? "border-slate-200 bg-white text-slate-400" : "border-slate-200 bg-white text-ink hover:border-slate-400"}`}>
+                      <span className="text-sm font-semibold">{p}</span>
+                      <span className="text-xs opacity-75">{n ? `${n} slot${n > 1 ? "s" : ""}` : "Full"}</span>
                     </button>
-                  ))}
-                </div>
+                  );
+                })}
               </div>
-            ))
+              <div className={`no-scrollbar -mx-5 mt-3.5 grid auto-cols-[84px] grid-flow-col gap-2 overflow-x-auto px-5 pb-1 sm:-mx-7 sm:px-7 ${shown.length > 4 ? "grid-rows-2" : "grid-rows-1"}`}>
+                {shown.map((x) => (
+                  <button key={x} type="button" onClick={() => setSlot(x)} aria-pressed={x === slot}
+                    className={`h-12 rounded-xl border text-[15px] font-semibold ${x === slot ? chipOn : chipOff}`}>
+                    {formatInTimeZone(new Date(x), tz, "h:mm")}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-2.5 text-xs text-slate-500">
+                {shown.length > 8 ? "Swipe for more times · " : ""}{price.minutes} min each · {tzLabel}
+              </p>
+            </>
           )}
 
-          <button type="button" className="btn-primary mt-6 w-full rounded-[14px] py-4 text-base" disabled={!slot} onClick={() => setStep("details")}>
-            {slot ? "Continue" : "Pick a time"}
-          </button>
-          <p className="mt-3 text-center text-[13px] text-slate-500">
-            {slot ? `${formatInTimeZone(new Date(slot), tz, "EEE d MMM · h:mm a")} · ${price.minutes} min` : "Times shown are open right now."}
-          </p>
+          <StickyBar>
+            <div className="min-w-0 flex-1">
+              <div className="text-lg font-bold">{formatINR(price.amountPaise)}</div>
+              <div className="truncate text-xs text-slate-500">
+                {slot ? formatInTimeZone(new Date(slot), tz, "EEE d MMM · h:mm a") : `${type.name} · pick a time`}
+              </div>
+            </div>
+            <button type="button" className="btn-primary min-h-[52px] rounded-[14px] px-7 text-base" disabled={!slot} onClick={() => { setStep("details"); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
+              {slot ? "Continue" : "Pick a time"}
+            </button>
+          </StickyBar>
         </>
       )}
 
       {step === "details" && slot && (
-        <form onSubmit={pay} className="mt-6 space-y-4">
-          <div className="flex items-center justify-between gap-3 rounded-2xl bg-slate-50 p-4 text-sm">
-            <div>
-              <div className="font-semibold">{formatInTimeZone(new Date(slot), tz, "EEEE d MMM, h:mm a")}</div>
-              <div className="text-slate-500">{type.name} · {price.minutes} min</div>
-            </div>
-            <button type="button" className="link text-sm" onClick={() => setStep("time")}>Change</button>
-          </div>
-          <div className="grid gap-3.5 sm:grid-cols-2">
-            <div className="sm:col-span-2">
-              <label className="label" htmlFor="bw-name">Patient&apos;s full name</label>
-              <input id="bw-name" className="input" value={form.fullName} onChange={set("fullName")} required autoComplete="name" />
-            </div>
-            <div className="sm:col-span-2">
-              <label className="label" htmlFor="bw-email">Email</label>
-              <input id="bw-email" className="input" type="email" value={form.email} onChange={set("email")} required autoComplete="email" />
-              <p className="hint">The video call link is sent here.</p>
-            </div>
-            <div className="sm:col-span-2">
-              <label className="label" htmlFor="bw-phone">Mobile number</label>
-              <input id="bw-phone" className="input" type="tel" value={form.phone} onChange={set("phone")} required autoComplete="tel" placeholder="+91 98xxxxxxxx" />
-            </div>
-            <div>
-              <label className="label" htmlFor="bw-age">Age</label>
-              <input id="bw-age" className="input" type="number" min={0} max={130} value={form.age} onChange={set("age")} />
-            </div>
-            <div>
-              <label className="label" htmlFor="bw-gender">Gender</label>
-              <select id="bw-gender" className="input" value={form.gender} onChange={set("gender")}>
-                <option value="">Select</option>
-                <option value="female">Female</option>
-                <option value="male">Male</option>
-                <option value="other">Other</option>
-                <option value="undisclosed">Prefer not to say</option>
-              </select>
-            </div>
-            <div className="sm:col-span-2">
-              <label className="label" htmlFor="bw-reason">Reason for consultation <span className="font-normal text-slate-400">(optional)</span></label>
-              <textarea id="bw-reason" className="input" rows={3} value={form.reason} onChange={set("reason")} placeholder="Briefly describe your symptoms or what you'd like to discuss" />
-            </div>
-          </div>
-          <label className="flex items-start gap-2.5 text-[13px] leading-relaxed text-slate-600">
-            <input type="checkbox" className="mt-1 h-4 w-4 accent-brand-600" checked={form.consent} onChange={set("consent")} />
-            <span>
-              I consent to an online (video) consultation with {doctor.full_name} and to my details being shared with the doctor for this purpose.
-              I understand this is not for emergencies; in an emergency I will call 112 or visit the nearest hospital.
-            </span>
-          </label>
-          {err && <p className="rounded-xl bg-red-50 px-3.5 py-2.5 text-sm text-red-700">{err}</p>}
-          <button className="btn-primary w-full rounded-[14px] py-4 text-base" disabled={busy}>
-            {busy ? (
-              <>
-                <Spinner /> {busyLabel}
-              </>
-            ) : price.amountPaise === 0 ? "Confirm booking" : `Pay ${formatINR(price.amountPaise)}`}
+        <form onSubmit={pay} className="mt-5">
+          <button type="button" className="-ml-1 inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-brand-600" onClick={() => setStep("time")}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+            Change time
           </button>
-          <p className="text-center text-xs text-slate-500">Secure payment by Razorpay · UPI, cards, net banking</p>
-          <p className="text-center text-xs text-slate-500">
-            By continuing you agree to the <a href="/terms" target="_blank" className="underline">terms</a> and{" "}
-            <a href="/refund-policy" target="_blank" className="underline">refund policy</a>.
-          </p>
+          <div className="mt-1 flex items-center gap-3 rounded-2xl bg-slate-50 px-4 py-3.5">
+            <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand-50">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0E7C66" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 10h18" /></svg>
+            </div>
+            <div className="min-w-0">
+              <div className="text-[15px] font-semibold">{formatInTimeZone(new Date(slot), tz, "EEE d MMM · h:mm a")}</div>
+              <div className="truncate text-[13px] text-slate-500">{type.name} · {price.minutes} min · {doctor.full_name}</div>
+            </div>
+          </div>
+
+          <h3 className="mt-6 text-[20px] font-semibold tracking-[-0.02em]">Who is the patient?</h3>
+          <p className="mb-4 mt-0.5 text-[13px] text-slate-500">Only the doctor sees this.</p>
+
+          <div className="space-y-4">
+            <div>
+              <label className="label" htmlFor="bw-name">Full name</label>
+              <input id="bw-name" className="input h-[50px] text-base" value={form.fullName} onChange={set("fullName")} required autoComplete="name" />
+            </div>
+            <div>
+              <label className="label" htmlFor="bw-phone">Mobile number</label>
+              <div className="flex h-[50px] overflow-hidden rounded-xl border border-slate-200 bg-white focus-within:ring-2 focus-within:ring-brand-600">
+                <span className="grid place-items-center border-r border-slate-100 px-3 text-base text-slate-500">+91</span>
+                <input id="bw-phone" className="min-w-0 flex-1 border-0 bg-transparent px-3.5 text-base outline-none" type="tel" inputMode="numeric" value={form.phone} onChange={set("phone")} required autoComplete="tel-national" placeholder="98765 43210" />
+              </div>
+            </div>
+            <div>
+              <label className="label" htmlFor="bw-email">Email</label>
+              <input id="bw-email" className="input h-[50px] text-base" type="email" value={form.email} onChange={set("email")} required autoComplete="email" placeholder="you@example.com" />
+              <p className="hint">Your Google Meet link is sent here.</p>
+            </div>
+            <div className="grid grid-cols-[96px_minmax(0,1fr)] items-end gap-3">
+              <div>
+                <label className="label" htmlFor="bw-age">Age</label>
+                <input id="bw-age" className="input h-[50px] text-base" type="number" inputMode="numeric" min={0} max={130} value={form.age} onChange={set("age")} />
+              </div>
+              <fieldset className="min-w-0">
+                <legend className="label">Gender</legend>
+                <div className="grid grid-cols-3 gap-1.5" role="radiogroup">
+                  {(["female", "male", "other"] as const).map((g) => (
+                    <button key={g} type="button" role="radio" aria-checked={form.gender === g}
+                      onClick={() => setForm({ ...form, gender: form.gender === g ? "" : g })}
+                      className={`h-[50px] rounded-xl border text-sm font-semibold capitalize ${form.gender === g ? softOn : chipOff}`}>
+                      {g}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+            </div>
+            <div>
+              <div className="label">What&apos;s it about? <span className="font-normal text-slate-400">(optional)</span></div>
+              <div className="flex flex-wrap gap-2">
+                {CONCERNS.map((c) => {
+                  const on = concerns.includes(c);
+                  return (
+                    <button key={c} type="button" aria-pressed={on}
+                      onClick={() => setConcerns(on ? concerns.filter((x) => x !== c) : [...concerns, c])}
+                      className={`min-h-[44px] rounded-xl border px-3.5 text-sm font-semibold ${on ? softOn : chipOff}`}>
+                      {c}
+                    </button>
+                  );
+                })}
+              </div>
+              <label htmlFor="bw-reason" className="sr-only">More details</label>
+              <textarea id="bw-reason" className="input mt-2.5 resize-none text-[15px]" rows={2} value={form.reason} onChange={set("reason")} placeholder="Anything else the doctor should know, like how long you've had it" />
+            </div>
+            <label className="flex cursor-pointer items-start gap-2.5 text-[13px] leading-relaxed text-slate-600">
+              <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-brand-600" checked={form.consent} onChange={set("consent")} />
+              <span>
+                I agree to a video consultation with {doctor.full_name} and to share these details with the doctor. Not for emergencies: call 112.{" "}
+                <a href="/terms" target="_blank" className="underline">Terms</a> · <a href="/refund-policy" target="_blank" className="underline">Refunds</a>
+              </span>
+            </label>
+            {err && <p className="rounded-xl bg-red-50 px-3.5 py-2.5 text-sm text-red-700">{err}</p>}
+          </div>
+
+          <StickyBar column>
+            <button className="btn-primary min-h-[54px] w-full rounded-[14px] text-base" disabled={busy}>
+              {busy ? (
+                <>
+                  <Spinner /> {busyLabel}
+                </>
+              ) : price.amountPaise === 0 ? "Confirm booking" : `Pay ${formatINR(price.amountPaise)}`}
+            </button>
+            {price.amountPaise > 0 && <span className="text-center text-xs text-slate-500">UPI, cards or net banking · Secured by Razorpay</span>}
+          </StickyBar>
         </form>
       )}
     </div>
