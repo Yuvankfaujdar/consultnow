@@ -11,7 +11,7 @@ import { Icon } from "@/components/icons";
 import { Empty, Notice, PageHeader } from "@/components/ui";
 import type { Booking } from "@/lib/types";
 
-type Row = Pick<Booking, "id" | "starts_at" | "ends_at" | "minutes" | "patient_name" | "patient_phone" | "type_name" | "reason" | "meet_link">;
+type Row = Pick<Booking, "id" | "starts_at" | "ends_at" | "minutes" | "patient_name" | "patient_phone" | "type_name" | "reason" | "meet_link" | "mode">;
 
 function greeting(tz: string) {
   const h = Number(formatInTimeZone(new Date(), tz, "H"));
@@ -36,7 +36,7 @@ export default async function DoctorToday() {
   const rows = must(
     await db()
       .from("bookings")
-      .select("id, starts_at, ends_at, minutes, patient_name, patient_phone, type_name, reason, meet_link")
+      .select("id, starts_at, ends_at, minutes, patient_name, patient_phone, type_name, reason, meet_link, mode")
       .eq("doctor_id", v.doctorId)
       .eq("status", "confirmed")
       .gte("ends_at", nowIso)
@@ -137,7 +137,7 @@ function NextCard({ b, tz, staff }: { b: Row; tz: string; staff: boolean }) {
             <Icon.video /> Join Google Meet
           </a>
         ) : (
-          <span className="btn bg-white/10 text-white/80">Meet link being created…</span>
+          <span className="btn bg-white/10 text-white/80">{b.mode === "in_clinic" ? "In-clinic visit" : "Meet link being created…"}</span>
         )}
         <Link href={`/doctor/bookings/${b.id}`} className="btn border border-white/30 text-white hover:bg-white/10">
           {staff ? "Patient details" : "Open notes"}

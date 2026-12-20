@@ -78,7 +78,18 @@ export type Booking = {
   prescription: string;
   cancel_reason: string;
   created_at: string;
+  mode: "online" | "in_clinic";
+  source: "patient" | "staff";
+  created_by: string | null;
+  queue_only: boolean;
+  queue_date: string | null;
+  queue_token: number | null;
+  visit_status: VisitStatus;
+  payment_method: "razorpay" | "desk" | "free";
+  desk_paid_at: string | null;
 };
+
+export type VisitStatus = "booked" | "waiting" | "with_doctor" | "done" | "no_show";
 
 export type Patient = {
   id: string;

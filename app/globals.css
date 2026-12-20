@@ -46,3 +46,7 @@
 .legal ul { margin-top: 0.5rem; list-style: disc; padding-left: 1.25rem; }
 .legal li { margin-top: 0.4rem; }
 .legal a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+
+/* A pinned action bar that sits just above the phone tab bar (and at the bottom on desktop). */
+.above-tabbar { bottom: calc(61px + max(env(safe-area-inset-bottom), 10px)); }
+@media (min-width: 1024px) { .above-tabbar { bottom: 0; } }

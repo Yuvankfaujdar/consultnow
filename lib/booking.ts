@@ -49,6 +49,7 @@ async function busyIntervals(doctorId: string, from: Date, to: Date): Promise<In
       .select("starts_at, blocked_until, status, hold_expires_at")
       .eq("doctor_id", doctorId)
       .in("status", ["pending_payment", "confirmed", "completed"])
+      .eq("queue_only", false)
       .lt("starts_at", to.toISOString())
       .gt("blocked_until", from.toISOString()),
     db()
@@ -79,7 +80,13 @@ export async function loadDoctorAndType(doctorId: string, typeId: string) {
 }
 
 /** Bookable start times on a date (YYYY-MM-DD, doctor's timezone). */
-export async function availableSlots(doctor: Doctor, type: ConsultationType, date: string, requestedMinutes?: number) {
+export async function availableSlots(
+  doctor: Doctor,
+  type: ConsultationType,
+  date: string,
+  requestedMinutes?: number,
+  opts: { forStaff?: boolean } = {},
+) {
   const { minutes } = quote(type, requestedMinutes);
   const rules = must(
     await db().from("availability_rules").select("weekday, start_time, end_time").eq("doctor_id", doctor.id),
@@ -95,7 +102,8 @@ export async function availableSlots(doctor: Doctor, type: ConsultationType, dat
     busy,
     durationMinutes: minutes,
     bufferMinutes: doctor.buffer_minutes,
-    minNoticeMinutes: doctor.min_notice_minutes,
+    // Clinic staff can book anything still ahead today, e.g. for a patient at the desk.
+    minNoticeMinutes: opts.forStaff ? 0 : doctor.min_notice_minutes,
     bookingWindowDays: doctor.booking_window_days,
   });
 }
@@ -346,6 +354,7 @@ export async function ensureMeeting(bookingId: string) {
       .update({ google_event_id: "creating" })
       .eq("id", bookingId)
       .eq("status", "confirmed")
+      .eq("mode", "online")
       .or(`google_event_id.is.null,and(google_event_id.eq.creating,updated_at.lt.${staleIso()})`)
       .select("id"),
   );
@@ -571,6 +580,7 @@ export async function runMaintenance() {
       .from("bookings")
       .select("id")
       .eq("status", "confirmed")
+      .eq("mode", "online")
       .or(`google_event_id.is.null,and(google_event_id.eq.creating,updated_at.lt.${staleIso()})`)
       .gt("ends_at", new Date().toISOString())
       .order("starts_at")
@@ -622,4 +632,201 @@ export async function runMaintenance() {
   for (const { id } of due) await attempt(id, () => releasePayout(id), "released");
 
   return report;
+}
+
+// ---------------------------------------------------------------------------
+// Clinic queue: visits added by the doctor's staff
+// ---------------------------------------------------------------------------
+
+const LINK_HOLD_MINUTES = 30;
+
+export const staffBookingInput = z.object({
+  typeId: z.string().uuid(),
+  mode: z.enum(["in_clinic", "online"]),
+  /** "next" = walk-in, next in line (in clinic only); otherwise an ISO start time. */
+  when: z.union([z.literal("next"), z.string().datetime()]),
+  patient: z.object({
+    fullName: z.string().trim().min(2, "Enter the patient's name").max(120),
+    phone: z.string().trim().regex(/^\+?[0-9 \-]{8,16}$/, "Enter a valid mobile number"),
+    email: z.union([z.literal(""), z.string().trim().toLowerCase().email("Enter a valid email")]).default(""),
+    age: z.number().int().min(0).max(130).optional(),
+    gender: z.enum(["female", "male", "other", "undisclosed"]).optional(),
+  }),
+  reason: z.string().trim().max(1000).default(""),
+  /** link: patient pays online by link · desk_paid: paid at the clinic · desk_later: will pay at the desk · free */
+  payment: z.enum(["link", "desk_paid", "desk_later", "free"]),
+});
+export type StaffBookingInput = z.infer<typeof staffBookingInput>;
+
+/** Day bounds in the doctor's timezone for a booking time. */
+export function queueDay(at: Date, tz: string) {
+  const date = formatInTimeZone(at, tz, "yyyy-MM-dd");
+  return { date, from: zoned(date, "00:00", tz), to: zoned(addDays(date, 1), "00:00", tz) };
+}
+
+export async function assignQueueTokens(doctorId: string, at: Date, tz: string) {
+  const d = queueDay(at, tz);
+  const { error } = await db().rpc("assign_queue_tokens", {
+    p_doctor_id: doctorId,
+    p_date: d.date,
+    p_from: d.from.toISOString(),
+    p_to: d.to.toISOString(),
+  });
+  if (error) throw new Error(error.message);
+}
+
+/** Last patient record for this mobile number at this doctor's practice, for auto-fill. */
+export async function findPatientByPhone(doctorId: string, phone: string) {
+  const last10 = normPhone(phone).replace(/\D/g, "").slice(-10);
+  if (last10.length < 10) return null;
+  const rows = must(
+    await db().from("patients").select("*").eq("doctor_id", doctorId).like("phone", `%${last10}`).order("created_at", { ascending: false }).limit(1),
+  ) as Patient[];
+  if (!rows[0]) return null;
+  const last = must(
+    await db()
+      .from("bookings")
+      .select("starts_at, reason, type_name")
+      .eq("patient_id", rows[0].id)
+      .in("status", ["confirmed", "completed"])
+      .order("starts_at", { ascending: false })
+      .limit(1),
+  ) as { starts_at: string; reason: string; type_name: string }[];
+  return { patient: rows[0], last: last[0] ?? null };
+}
+
+async function findOrCreatePatientByPhone(doctorId: string, p: StaffBookingInput["patient"]): Promise<Patient> {
+  const phone = normPhone(p.phone);
+  const same = must(await db().from("patients").select("*").eq("doctor_id", doctorId).eq("phone", phone).limit(50)) as Patient[];
+  const match = same.find((x) => normName(x.full_name) === normName(p.fullName));
+  if (match) {
+    // Staff confirmed these details with the patient, so keep the record up to date.
+    const patch: Partial<Patient> = {};
+    if (p.email && !match.email) patch.email = p.email;
+    if (p.age != null) patch.age = p.age;
+    if (p.gender) patch.gender = p.gender;
+    if (Object.keys(patch).length) must(await db().from("patients").update(patch).eq("id", match.id));
+    return { ...match, ...patch };
+  }
+  return must(
+    await db()
+      .from("patients")
+      .insert({ doctor_id: doctorId, full_name: p.fullName, email: p.email, phone, age: p.age ?? null, gender: p.gender ?? null })
+      .select("*")
+      .single(),
+  ) as Patient;
+}
+
+/**
+ * Adds a visit from the clinic desk. In-clinic and desk-paid visits carry no platform
+ * commission (the money never passes through us); a payment link works like an online
+ * booking. Video visits get the same Meet link and calendar invite as online bookings.
+ */
+export async function createStaffBooking(doctorId: string, raw: unknown, createdBy: string) {
+  const input = staffBookingInput.parse(raw);
+  // Staff may book even while online booking is paused, and may use hidden (clinic-only) types.
+  const doctor = must(await db().from("doctors").select("*").eq("id", doctorId).single()) as Doctor;
+  const type = must(
+    await db().from("consultation_types").select("*").eq("id", input.typeId).eq("doctor_id", doctorId).maybeSingle(),
+  ) as ConsultationType | null;
+  if (doctor.deactivated_at) throw new BusinessError("This doctor has been deactivated");
+  if (!type) throw new BusinessError("Pick a consultation type");
+  const online = input.mode === "online";
+  if (online && !input.patient.email) throw new BusinessError("Add the patient's email. The video link is sent there.");
+  if (input.when === "next" && online) throw new BusinessError("Pick a time for a video call");
+  if (input.payment === "link" && !online) throw new BusinessError("Payment links are for video calls. Choose Pay at desk.");
+
+  const { minutes, amountPaise: price } = quote(type);
+  const amountPaise = input.payment === "free" ? 0 : price;
+  const queueOnly = input.when === "next";
+  let startsAt: Date;
+  if (queueOnly) {
+    startsAt = new Date(Math.floor(Date.now() / 60_000) * 60_000);
+  } else {
+    await expireStaleHolds(doctor.id);
+    startsAt = new Date(input.when);
+    const slots = await availableSlots(doctor, type, formatInTimeZone(startsAt, doctor.timezone, "yyyy-MM-dd"), minutes, { forStaff: true });
+    if (!slots.some((s) => s.getTime() === startsAt.getTime())) throw new BusinessError("That time was just taken. Pick another one.");
+  }
+  const endsAt = new Date(startsAt.getTime() + minutes * 60_000);
+  const blockedUntil = queueOnly ? endsAt : new Date(endsAt.getTime() + doctor.buffer_minutes * 60_000);
+  const viaRazorpay = input.payment === "link" && amountPaise > 0;
+  const split = viaRazorpay ? splitAmount(amountPaise, doctor.commission_bps) : { platformFeePaise: 0, doctorSharePaise: amountPaise };
+  const patient = await findOrCreatePatientByPhone(doctor.id, input.patient);
+  const now = new Date().toISOString();
+
+  const ins = await db()
+    .from("bookings")
+    .insert({
+      doctor_id: doctor.id,
+      patient_id: patient.id,
+      patient_name: input.patient.fullName,
+      patient_email: input.patient.email,
+      patient_phone: normPhone(input.patient.phone),
+      consultation_type_id: type.id,
+      type_name: type.name,
+      pricing_mode: type.pricing_mode,
+      minutes,
+      starts_at: startsAt.toISOString(),
+      ends_at: endsAt.toISOString(),
+      blocked_until: blockedUntil.toISOString(),
+      amount_paise: amountPaise,
+      platform_fee_paise: split.platformFeePaise,
+      doctor_share_paise: split.doctorSharePaise,
+      status: viaRazorpay ? "pending_payment" : "confirmed",
+      hold_expires_at: viaRazorpay ? new Date(Date.now() + LINK_HOLD_MINUTES * 60_000).toISOString() : null,
+      reason: input.reason,
+      consent_at: now,
+      mode: input.mode,
+      source: "staff",
+      created_by: createdBy,
+      queue_only: queueOnly,
+      visit_status: queueOnly ? "waiting" : "booked",
+      payment_method: viaRazorpay ? "razorpay" : amountPaise === 0 ? "free" : "desk",
+      desk_paid_at: input.payment === "desk_paid" && amountPaise > 0 ? now : null,
+    })
+    .select("*")
+    .single();
+  if (ins.error) {
+    if (ins.error.message.includes("no_double_booking")) throw new BusinessError("That time was just taken. Pick another one.");
+    throw new Error(ins.error.message);
+  }
+  let booking = ins.data as Booking;
+  await assignQueueTokens(doctor.id, startsAt, doctor.timezone);
+
+  if (viaRazorpay) {
+    try {
+      const order = await rzp.createOrder(amountPaise, booking.id, {
+        booking_id: booking.id,
+        doctor: doctor.full_name.slice(0, 200),
+        patient: input.patient.fullName.slice(0, 200),
+      });
+      must(await db().from("bookings").update({ razorpay_order_id: order.id }).eq("id", booking.id));
+      booking = { ...booking, razorpay_order_id: order.id };
+    } catch (e) {
+      must(await db().from("bookings").update({ status: "expired" }).eq("id", booking.id).eq("status", "pending_payment"));
+      throw e;
+    }
+  } else if (online) {
+    await ensureMeeting(booking.id);
+  }
+  const fresh = await loadBooking(booking.id);
+  return { booking: fresh, payUrl: viaRazorpay ? bookingUrl(fresh) : null };
+}
+
+/** Checkout details for a staff payment link opened by the patient. */
+export async function checkoutForLink(token: string) {
+  const b = must(
+    await db().from("bookings").select("*, doctors(full_name)").eq("access_token", token).maybeSingle(),
+  ) as (Booking & { doctors: { full_name: string } }) | null;
+  if (!b || b.status !== "pending_payment" || !b.razorpay_order_id || b.source !== "staff") return null;
+  if (b.hold_expires_at && new Date(b.hold_expires_at).getTime() < Date.now()) return null;
+  return {
+    key: env.razorpayKeyId(),
+    orderId: b.razorpay_order_id,
+    amount: b.amount_paise,
+    name: env.platformName(),
+    description: `${b.type_name} with ${b.doctors.full_name}`,
+    prefill: { name: b.patient_name, email: b.patient_email, contact: b.patient_phone },
+  };
 }

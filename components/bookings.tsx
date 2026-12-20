@@ -91,7 +91,7 @@ export function BookingDetail({
             <Item k="Doctor" v={doctor.full_name} />
             <Item
               k="Video call"
-              v={b.meet_link ? <a className="link" href={b.meet_link} target="_blank" rel="noreferrer">{b.meet_link.replace("https://", "")}</a> : live ? "Not created yet" : "—"}
+              v={b.meet_link ? <a className="link" href={b.meet_link} target="_blank" rel="noreferrer">{b.meet_link.replace("https://", "")}</a> : b.mode === "in_clinic" ? "In-clinic visit" : live ? "Not created yet" : "—"}
             />
             <Item k="Patient page" v={<a className="link" href={bookingUrl(b)} target="_blank" rel="noreferrer">Open</a>} />
             {b.cancel_reason && <Item k="Cancel reason" v={b.cancel_reason} />}
@@ -164,7 +164,7 @@ export function BookingDetail({
             {viewer === "admin" && b.payout_status === "manual" && !b.payout_id && b.refund_status === "none" && (
               <Link href="/admin/payouts" className="btn-secondary w-full">Pay the doctor from Payouts</Link>
             )}
-            {viewer === "admin" && (!b.meet_link && b.status === "confirmed" || (live && ["none", "failed"].includes(b.payout_status)) || b.refund_status === "failed") && (
+            {viewer === "admin" && (!b.meet_link && b.status === "confirmed" && b.mode === "online" || (live && ["none", "failed"].includes(b.payout_status)) || b.refund_status === "failed") && (
               <ActionForm action={retrySetupAction}>
                 {hidden}
                 <Submit className="btn-secondary w-full" pendingText="Retrying…">Retry Meet link / transfer</Submit>

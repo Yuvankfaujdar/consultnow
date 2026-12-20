@@ -15,6 +15,7 @@ export default async function DoctorLayout({ children }: { children: React.React
 
   const links: NavItem[] = [
     { href: "/doctor", label: "Today", icon: "home" },
+    { href: "/doctor/queue", label: "Clinic queue", short: "Queue", icon: "people" },
     { href: "/doctor/past", label: "Past consultations", short: "Past", icon: "clock" },
   ];
   if (v.canSelfManage) links.push({ href: "/doctor/settings", label: "Pricing & hours", short: "Hours", icon: "calendar" });
