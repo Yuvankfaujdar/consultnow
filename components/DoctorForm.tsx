@@ -1,6 +1,8 @@
 import { ActionForm, Submit } from "@/components/ActionForm";
 import { saveDoctor } from "@/app/actions";
 import type { Doctor } from "@/lib/types";
+import { env } from "@/lib/env";
+import { SlugInput } from "@/components/SlugInput";
 import { ConsultationsInput, PhotoInput, WeeklyHoursPicker } from "@/components/doctor-inputs";
 
 function F({ label, hint, children, wide }: { label: string; hint?: string; children: React.ReactNode; wide?: boolean }) {
@@ -34,8 +36,8 @@ export function DoctorForm({ doctor }: { doctor?: Doctor }) {
         <F label="Languages" hint="Comma separated"><input name="languages" className="input" defaultValue={d?.languages.join(", ")} placeholder="English, Hindi, Kannada" /></F>
         <F label="Photo" wide><PhotoInput current={d?.photo_url} /></F>
         <F label="About" wide><textarea name="bio" rows={3} className="input" defaultValue={d?.bio} /></F>
-        <F label="Booking page link" hint="Letters, numbers and dashes. Leave empty to create one from the name.">
-          <div className="flex items-center"><span className="mr-2 text-sm text-slate-500">/d/</span><input name="slug" className="input" defaultValue={d?.slug} placeholder="dr-asha-rao" /></div>
+        <F label="Booking page link" hint="Filled in from the name with the shortest free link. You can change it.">
+          <SlugInput current={d?.slug} siteHost={env.appUrl().replace(/^https?:\/\/(www\.)?/, "")} />
         </F>
       </fieldset>
 

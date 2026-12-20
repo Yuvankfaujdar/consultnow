@@ -76,7 +76,7 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
   const [busyLabel, setBusyLabel] = useState("Opening payment…");
   const [err, setErr] = useState("");
   const [showAllTypes, setShowAllTypes] = useState(false);
-  const [form, setForm] = useState({ fullName: "", email: "", phone: "", age: "", gender: "", reason: "", consent: false });
+  const [form, setForm] = useState({ fullName: "", email: "", phone: "", age: "", gender: "", reason: "" });
   const [concerns, setConcerns] = useState<string[]>([]);
   const [period, setPeriod] = useState<Period | null>(null);
 
@@ -112,7 +112,6 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
     e.preventDefault();
     if (!slot || !type) return;
     setErr("");
-    if (!form.consent) return setErr("Please tick the consent box to continue");
     setBusyLabel("Holding your slot…");
     setBusy(true);
     try {
@@ -132,7 +131,7 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
             gender: form.gender || undefined,
           },
           reason: [concerns.join(", "), form.reason.trim()].filter(Boolean).join(". "),
-          consent: form.consent,
+          consent: true, // agreed by tapping Pay under the consent line
         }),
       });
       const j = await res.json();
@@ -404,17 +403,14 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
               <label htmlFor="bw-reason" className="sr-only">More details</label>
               <textarea id="bw-reason" className="input mt-2.5 resize-none text-[15px]" rows={2} value={form.reason} onChange={set("reason")} placeholder="Anything else the doctor should know, like how long you've had it" />
             </div>
-            <label className="flex cursor-pointer items-start gap-2.5 text-[13px] leading-relaxed text-slate-600">
-              <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-brand-600" checked={form.consent} onChange={set("consent")} />
-              <span>
-                I agree to a video consultation with {doctor.full_name} and to share these details with the doctor. Not for emergencies: call 112.{" "}
-                <a href="/terms" target="_blank" className="underline">Terms</a> · <a href="/refund-policy" target="_blank" className="underline">Refunds</a>
-              </span>
-            </label>
             {err && <p className="rounded-xl bg-red-50 px-3.5 py-2.5 text-sm text-red-700">{err}</p>}
           </div>
 
           <StickyBar column>
+            <p className="text-center text-[12px] leading-snug text-slate-500">
+              By {price.amountPaise === 0 ? "booking" : "paying"}, you agree to a video consultation with {doctor.full_name} and to share these details with the doctor. Not for emergencies: call 112.{" "}
+              <a href="/terms" target="_blank" className="underline">Terms</a> · <a href="/refund-policy" target="_blank" className="underline">Refunds</a> · <a href="/privacy" target="_blank" className="underline">Privacy</a>
+            </p>
             <button className="btn-primary min-h-[54px] w-full rounded-[14px] text-base" disabled={busy}>
               {busy ? (
                 <>

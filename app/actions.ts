@@ -18,6 +18,7 @@ import { zoned } from "@/lib/slots";
 import * as booking from "@/lib/booking";
 import * as gcal from "@/lib/google";
 import type { ActionResult } from "@/components/ActionForm";
+import { shortSlugCandidates, slugify } from "@/lib/slug";
 import { WEEKDAYS, type Booking, type Doctor } from "@/lib/types";
 
 const s = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
@@ -50,9 +51,19 @@ function revalidateDoctor(doctorId: string) {
 // Doctors (admin only)
 // ---------------------------------------------------------------------------
 
-function slugify(x: string) {
-  return x.toLowerCase().replace(/^dr\.?\s+/, "dr ").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+/** The shortest free booking link for a name, shown as the form auto-fills it. */
+export async function suggestSlug(name: string): Promise<string> {
+  await requireAdmin();
+  return name.trim() ? freeSlug(name, null) : "";
 }
+
+async function freeSlug(name: string, exceptId: string | null) {
+  const cands = shortSlugCandidates(name);
+  const { data } = await db().from("doctors").select("id, slug").in("slug", cands);
+  const taken = new Set((data ?? []).filter((r) => r.id !== exceptId).map((r) => r.slug));
+  return cands.find((x) => !taken.has(x)) ?? slugify(name);
+}
+
 
 export async function saveDoctor(_: ActionResult, fd: FormData): Promise<ActionResult> {
   let createdId: string | null = null;
@@ -63,7 +74,8 @@ export async function saveDoctor(_: ActionResult, fd: FormData): Promise<ActionR
     const fullName = s(fd, "full_name");
     const row = {
       full_name: fullName,
-      slug: slugify(s(fd, "slug") || fullName),
+      slug:
+        (s(fd, "slug_auto") === "1" ? "" : slugify(s(fd, "slug"))) || (await freeSlug(fullName, s(fd, "id") || null)),
       qualifications: s(fd, "qualifications"),
       specialization: s(fd, "specialization"),
       registration_number: s(fd, "registration_number"),
