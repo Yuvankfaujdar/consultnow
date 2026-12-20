@@ -18,7 +18,7 @@ import { zoned } from "@/lib/slots";
 import * as booking from "@/lib/booking";
 import * as gcal from "@/lib/google";
 import type { ActionResult } from "@/components/ActionForm";
-import type { Booking, Doctor } from "@/lib/types";
+import { WEEKDAYS, type Booking, type Doctor } from "@/lib/types";
 
 const s = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
 const n = (fd: FormData, k: string) => {
@@ -71,7 +71,6 @@ export async function saveDoctor(_: ActionResult, fd: FormData): Promise<ActionR
       experience_years: n(fd, "experience_years"),
       languages: s(fd, "languages").split(",").map((x) => x.trim()).filter(Boolean),
       bio: s(fd, "bio"),
-      photo_url: s(fd, "photo_url") || null,
       email: s(fd, "email").toLowerCase(),
       phone: s(fd, "phone") || null,
       timezone: s(fd, "timezone") || "Asia/Kolkata",
@@ -95,9 +94,11 @@ export async function saveDoctor(_: ActionResult, fd: FormData): Promise<ActionR
     if (row.razorpay_account_id && !/^acc_[A-Za-z0-9]+$/.test(row.razorpay_account_id)) {
       throw new Error("Razorpay linked account id looks like acc_XXXXXXXX");
     }
+    const photo = await savePhoto(fd, id || null);
+    const withPhoto = photo === undefined ? row : { ...row, photo_url: photo };
     const r = id
-      ? await db().from("doctors").update(row).eq("id", id).select("id").single()
-      : await db().from("doctors").insert(row).select("id").single();
+      ? await db().from("doctors").update(withPhoto).eq("id", id).select("id").single()
+      : await db().from("doctors").insert(withPhoto).select("id").single();
     if (r.error) {
       if (r.error.message.includes("doctors_slug_key")) throw new Error("That page link is already used by another doctor");
       throw new Error(r.error.message);
@@ -132,30 +133,34 @@ async function finishNewDoctor(doctorId: string, fd: FormData): Promise<SetupNot
   };
 
   await step(async () => {
-    const price = s(fd, "first_price");
-    if (!price) return null;
-    const name = s(fd, "first_name") || "Online consultation";
+    const names = fd.getAll("c_name").map(String);
+    const durations = fd.getAll("c_duration").map(String);
+    const prices = fd.getAll("c_price").map(String);
+    const rows = names
+      .map((name, i) => ({ name: name.trim() || "Online consultation", duration: Number(durations[i]) || 15, price: prices[i]?.trim() ?? "" }))
+      .filter((c) => c.price);
+    if (!rows.length) return null;
     must(
-      await db().from("consultation_types").insert({
-        doctor_id: doctorId,
-        name,
-        description: "",
-        pricing_mode: "slot",
-        duration_minutes: n(fd, "first_duration") ?? 15,
-        price_paise: rupeesToPaise(price),
-        minute_step: 5,
-        is_active: true,
-        sort_order: 0,
-      }),
+      await db().from("consultation_types").insert(
+        rows.map((c, i) => ({
+          doctor_id: doctorId,
+          name: c.name,
+          description: "",
+          pricing_mode: "slot",
+          duration_minutes: Math.min(240, Math.max(5, c.duration)),
+          price_paise: rupeesToPaise(c.price),
+          minute_step: 5,
+          is_active: true,
+          sort_order: i,
+        })),
+      ),
     );
-    return `Added "${name}" at ${formatINR(rupeesToPaise(price))}`;
-  }, "Couldn't add the consultation");
+    return `Added ${rows.map((c) => `"${c.name}" at ${formatINR(rupeesToPaise(c.price))}`).join(", ")}`;
+  }, "Couldn't add the consultations");
 
   await step(async () => {
-    const ranges = parseRanges(s(fd, "hours"));
-    const days = fd.getAll("hours_days").map(Number).filter((d) => d >= 0 && d <= 6);
-    if (!ranges.length || !days.length) return null;
-    const rows = days.flatMap((wd) => ranges.map((r) => ({ doctor_id: doctorId, weekday: wd, start_time: r.start, end_time: r.end === "24:00" ? "23:59" : r.end })));
+    const rows = weeklyRows(doctorId, fd);
+    if (!rows.length) return null;
     must(await db().from("availability_rules").insert(rows));
     return "Weekly hours saved";
   }, "Couldn't save the weekly hours");
@@ -352,16 +357,44 @@ function parseRanges(text: string) {
   });
 }
 
+/** Reads day_0 … day_6 ("10:00-13:00, 17:00-20:00") into availability rows. */
+function weeklyRows(doctorId: string, fd: FormData) {
+  const rows: { doctor_id: string; weekday: number; start_time: string; end_time: string }[] = [];
+  for (let wd = 0; wd < 7; wd++) {
+    const ranges = parseRanges(s(fd, `day_${wd}`)).sort((a, b) => a.start.localeCompare(b.start));
+    ranges.forEach((r, i) => {
+      if (i > 0 && r.start < ranges[i - 1].end) throw new Error(`Two time ranges overlap on ${WEEKDAYS[wd]}`);
+    });
+    for (const r of ranges) rows.push({ doctor_id: doctorId, weekday: wd, start_time: r.start, end_time: r.end === "24:00" ? "23:59" : r.end });
+  }
+  return rows;
+}
+
+const PHOTO_BUCKET = "doctor-photos";
+
+/**
+ * Stores the photo the form resized in the browser (a JPEG data URL in `photo_data`) in
+ * Supabase Storage and returns its public URL. Returns null when the photo was removed and
+ * undefined when nothing changed.
+ */
+async function savePhoto(fd: FormData, doctorId: string | null): Promise<string | null | undefined> {
+  const data = s(fd, "photo_data");
+  if (!data) return s(fd, "photo_remove") === "1" ? null : undefined;
+  const m = data.match(/^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/);
+  if (!m) throw new Error("Couldn't read the photo. Try another JPG or PNG.");
+  const bytes = Buffer.from(m[1], "base64");
+  if (bytes.length > 1_500_000) throw new Error("That photo is too large. Try a smaller one.");
+  const path = `${doctorId ?? "new"}/${crypto.randomUUID()}.jpg`;
+  const up = await db().storage.from(PHOTO_BUCKET).upload(path, bytes, { contentType: "image/jpeg", cacheControl: "31536000", upsert: false });
+  if (up.error) throw new Error(`Couldn't upload the photo: ${up.error.message}`);
+  return db().storage.from(PHOTO_BUCKET).getPublicUrl(path).data.publicUrl;
+}
+
 export async function saveAvailability(_: ActionResult, fd: FormData): Promise<ActionResult> {
   return run(async () => {
     const doctorId = s(fd, "doctor_id");
     await assertCanManageDoctor(doctorId);
-    const rows: { doctor_id: string; weekday: number; start_time: string; end_time: string }[] = [];
-    for (let wd = 0; wd < 7; wd++) {
-      for (const r of parseRanges(s(fd, `day_${wd}`))) {
-        rows.push({ doctor_id: doctorId, weekday: wd, start_time: r.start, end_time: r.end === "24:00" ? "23:59" : r.end });
-      }
-    }
+    const rows = weeklyRows(doctorId, fd);
     must(await db().from("availability_rules").delete().eq("doctor_id", doctorId));
     if (rows.length) must(await db().from("availability_rules").insert(rows));
     revalidateDoctor(doctorId);

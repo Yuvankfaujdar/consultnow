@@ -1,6 +1,7 @@
 import { ActionForm, Submit } from "@/components/ActionForm";
 import { saveDoctor } from "@/app/actions";
 import type { Doctor } from "@/lib/types";
+import { ConsultationsInput, PhotoInput, WeeklyHoursPicker } from "@/components/doctor-inputs";
 
 function F({ label, hint, children, wide }: { label: string; hint?: string; children: React.ReactNode; wide?: boolean }) {
   return (
@@ -12,7 +13,7 @@ function F({ label, hint, children, wide }: { label: string; hint?: string; chil
   );
 }
 
-const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const DEFAULT_HOURS = ["", ...Array(6).fill("10:00-13:00, 17:00-20:00")];
 
 export function DoctorForm({ doctor }: { doctor?: Doctor }) {
   const d = doctor;
@@ -31,7 +32,7 @@ export function DoctorForm({ doctor }: { doctor?: Doctor }) {
         </F>
         <F label="Medical council"><input name="medical_council" className="input" defaultValue={d?.medical_council} placeholder="Karnataka Medical Council" required /></F>
         <F label="Languages" hint="Comma separated"><input name="languages" className="input" defaultValue={d?.languages.join(", ")} placeholder="English, Hindi, Kannada" /></F>
-        <F label="Photo URL"><input name="photo_url" type="url" className="input" defaultValue={d?.photo_url ?? ""} placeholder="https://…" /></F>
+        <F label="Photo" wide><PhotoInput current={d?.photo_url} /></F>
         <F label="About" wide><textarea name="bio" rows={3} className="input" defaultValue={d?.bio} /></F>
         <F label="Booking page link" hint="Letters, numbers and dashes. Leave empty to create one from the name.">
           <div className="flex items-center"><span className="mr-2 text-sm text-slate-500">/d/</span><input name="slug" className="input" defaultValue={d?.slug} placeholder="dr-asha-rao" /></div>
@@ -68,25 +69,16 @@ export function DoctorForm({ doctor }: { doctor?: Doctor }) {
 
       {!d && (
         <>
-          <fieldset className="grid gap-4 sm:grid-cols-3">
-            <legend className="mb-1 text-sm font-semibold text-slate-900">First consultation</legend>
-            <p className="-mt-1 mb-2 text-sm text-slate-500 sm:col-span-3">Leave the price empty to add consultations later. You can add per-minute pricing and more types on the next page.</p>
-            <F label="Name"><input name="first_name" className="input" defaultValue="Online consultation" /></F>
-            <F label="Slot length (minutes)"><input name="first_duration" type="number" min={5} max={240} className="input" defaultValue={15} /></F>
-            <F label="Price (₹)"><input name="first_price" inputMode="decimal" className="input" placeholder="500" /></F>
+          <fieldset className="space-y-3">
+            <legend className="mb-1 text-sm font-semibold text-slate-900">Consultations</legend>
+            <p className="-mt-1 text-sm text-slate-500">Leave a price empty to skip that row. You can add per-minute pricing later on the doctor&apos;s page.</p>
+            <ConsultationsInput />
           </fieldset>
 
           <fieldset className="space-y-3">
-            <legend className="mb-1 text-sm font-semibold text-slate-900">Weekly hours (optional)</legend>
-            <p className="-mt-1 text-sm text-slate-500">Patients can only book inside these hours. Leave empty to set them later.</p>
-            <div className="flex flex-wrap gap-4">
-              {DAYS.map((label, wd) => (
-                <label key={label} className="flex items-center gap-1.5 text-sm">
-                  <input type="checkbox" name="hours_days" value={wd} defaultChecked={wd >= 1 && wd <= 6} /> {label}
-                </label>
-              ))}
-            </div>
-            <input name="hours" className="input max-w-md" placeholder="10:00-13:00, 17:00-20:00" />
+            <legend className="mb-1 text-sm font-semibold text-slate-900">Weekly hours</legend>
+            <p className="-mt-1 text-sm text-slate-500">Patients can only book inside these hours. Turn a day off with its switch. You can change these any time.</p>
+            <WeeklyHoursPicker initial={DEFAULT_HOURS} />
           </fieldset>
         </>
       )}

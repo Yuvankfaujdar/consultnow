@@ -1,6 +1,7 @@
 import { formatInTimeZone } from "date-fns-tz";
 import { ActionForm, Submit } from "@/components/ActionForm";
 import { TypeForm } from "@/components/TypeForm";
+import { WeeklyHoursPicker } from "@/components/doctor-inputs";
 import { Badge, Empty, Section } from "@/components/ui";
 import { addTimeOff, deleteTimeOff, saveAvailability } from "@/app/actions";
 import { db, must } from "@/lib/supabase/admin";
@@ -63,16 +64,11 @@ export async function DoctorScheduleManager({ doctor }: { doctor: Doctor }) {
       <Section
         id="hours"
         title="Weekly hours"
-        sub={`Times are in ${tz}. Separate several ranges with commas, e.g. 09:00-13:00, 17:00-20:00. Leave empty for a day off.`}
+        sub={`Times are in ${tz}. Turn a day off with its switch, and add a second range for a break.`}
       >
         <ActionForm action={saveAvailability} className="space-y-3">
           <input type="hidden" name="doctor_id" value={doctor.id} />
-          {WEEKDAYS.map((d, wd) => (
-            <div key={d} className="grid items-center gap-2 sm:grid-cols-[120px_1fr]">
-              <label className="text-sm font-medium text-slate-700" htmlFor={`day_${wd}`}>{d}</label>
-              <input id={`day_${wd}`} name={`day_${wd}`} className="input" defaultValue={byDay[wd]} placeholder="Not available" />
-            </div>
-          ))}
+          <WeeklyHoursPicker initial={byDay} />
           <div className="pt-1">
             <Submit>Save weekly hours</Submit>
           </div>
