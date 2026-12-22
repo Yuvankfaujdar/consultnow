@@ -16,7 +16,7 @@ export default function Privacy() {
 
       <h2>What we collect</h2>
       <ul>
-        <li><strong>From patients:</strong> name, age, phone number, email, the reason for the consultation you type in, and the booking details (doctor, time, type and amount).</li>
+        <li><strong>From patients:</strong> name, age, phone number, email, the reason for the consultation you type in, any photos you add, and the booking details (doctor, time, type and amount).</li>
         <li><strong>From doctors and clinic staff:</strong> name, email, professional details shown on the booking page, and payout details.</li>
         <li><strong>Clinical notes and prescriptions</strong> written by the doctor after a consultation.</li>
         <li><strong>Payment information:</strong> Razorpay processes your payment. We receive a payment reference and status, never your full card, UPI PIN or bank login.</li>
@@ -33,8 +33,8 @@ export default function Privacy() {
 
       <h2>Who we share it with</h2>
       <ul>
-        <li><strong>Your doctor and their clinic staff</strong>, for your consultation. Staff can&apos;t see clinical notes or payment amounts.</li>
-        <li><strong>Service providers</strong> who run parts of the service for us: Razorpay (payments), Google (calendar invites and Meet video calls), Supabase (database) and Vercel (hosting).</li>
+        <li><strong>Your doctor and their clinic staff</strong>, for your consultation. Staff can&apos;t see your photos, clinical notes or payment amounts.</li>
+        <li><strong>Service providers</strong> who run parts of the service for us: Razorpay (payments), Google (calendar invites and Meet video calls), Supabase (database and photo storage) and Vercel (hosting).</li>
         <li><strong>Authorities</strong>, when the law requires it.</li>
       </ul>
 

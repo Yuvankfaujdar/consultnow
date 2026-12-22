@@ -67,12 +67,15 @@ export function BookingDetail({
   doctor,
   patient,
   viewer,
+  photos = [],
 }: {
   b: Booking;
   doctor: Doctor;
   patient: Patient;
   /** staff: clinic staff. No payment details, notes or cancelling. */
   viewer: "admin" | "doctor" | "staff";
+  /** Links to the patient's photos. Only passed for the doctor. */
+  photos?: string[];
 }) {
   const tz = doctor.timezone;
   const live = b.status === "confirmed" || b.status === "completed";
@@ -113,6 +116,19 @@ export function BookingDetail({
             <Item k="Teleconsultation consent" v={formatInTimeZone(new Date(b.consent_at), tz, "d MMM yyyy, h:mm a")} />
           </dl>
         </Section>
+
+        {photos.length > 0 && (
+          <Section title="Photos from the patient" sub="Only you can see these. Tap one to open it full size.">
+            <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-5">
+              {photos.map((url, i) => (
+                <a key={url} href={url} target="_blank" rel="noreferrer" className="aspect-square overflow-hidden rounded-xl bg-slate-100">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={url} alt={`Patient photo ${i + 1}`} className="h-full w-full object-cover" />
+                </a>
+              ))}
+            </div>
+          </Section>
+        )}
 
         {live && viewer !== "staff" && (
           <Section title="Clinical notes" sub="Visible only to the doctor and the platform admin.">

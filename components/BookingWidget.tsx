@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatInTimeZone } from "date-fns-tz";
 import { addDays, todayIn } from "@/lib/slots";
 import { formatINR } from "@/lib/money";
 import { minuteOptions, quote, describePrice, type ConsultationType } from "@/lib/pricing";
+import { PatientPhotos, type PatientPhoto } from "@/components/PatientPhotos";
 import { Spinner } from "@/components/Spinner";
 import { startNavProgress } from "@/components/NavProgress";
 
@@ -31,6 +32,18 @@ function loadRazorpay() {
     document.body.appendChild(s);
   });
 }
+
+type Held = {
+  /** The details this hold was made with. */
+  key: string;
+  slot: string;
+  at: number;
+  token: string;
+  free: boolean;
+  checkout: { key: string; orderId: string; amount: number; description: string; prefill: Record<string, string> };
+};
+/** The server holds an unpaid slot for 5 minutes; stop reusing the hold a little before that. */
+const HOLD_REUSE_MS = 4.5 * 60_000;
 
 type Period = "Morning" | "Afternoon" | "Evening";
 const PERIODS: Period[] = ["Morning", "Afternoon", "Evening"];
@@ -79,6 +92,23 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
   const [form, setForm] = useState({ fullName: "", email: "", phone: "", age: "", gender: "", reason: "" });
   const [concerns, setConcerns] = useState<string[]>([]);
   const [period, setPeriod] = useState<Period | null>(null);
+  const [photos, setPhotos] = useState<PatientPhoto[]>([]);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const moved = useRef(false);
+  const held = useRef<Held | null>(null);
+  const sentPhotos = useRef("");
+
+  function goTo(next: "time" | "details") {
+    moved.current = true;
+    setErr("");
+    setStep(next);
+  }
+
+  // Each step opens at the top of the booking card, below the doctor's details.
+  useEffect(() => {
+    const card = rootRef.current?.parentElement;
+    if (moved.current && card) window.scrollTo({ top: card.getBoundingClientRect().top + window.scrollY });
+  }, [step]);
 
   useEffect(() => {
     if (type) setMinutes(minuteOptions(type)[0]);
@@ -108,6 +138,39 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
   if (!type) return <p className="text-sm text-slate-500">Online consultations are not open yet.</p>;
   const price = quote(type, minutes);
 
+  /** Holds the slot, or picks up the hold from an earlier tap on Pay. */
+  async function holdSlot(details: { typeId: string; startsAt: string } & Record<string, unknown>): Promise<Held> {
+    const key = JSON.stringify(details);
+    const slotKey = `${details.typeId} ${details.startsAt}`;
+    const h = held.current;
+    // A free booking is already confirmed, so tapping again must not book the same slot twice.
+    if (h && (h.free ? h.slot === slotKey : h.key === key && Date.now() - h.at < HOLD_REUSE_MS)) return h;
+    const at = Date.now();
+    const res = await fetch("/api/public/book", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...details, replaces: h?.token }),
+    });
+    const j = await res.json();
+    if (!res.ok) throw new Error(j.error ?? "Could not book");
+    sentPhotos.current = "";
+    return (held.current = { key, slot: slotKey, at, token: j.token, free: j.free, checkout: j.checkout });
+  }
+
+  async function sendPhotos(token: string) {
+    const ids = photos.map((p) => p.id).join();
+    if (ids === sentPhotos.current) return;
+    const fd = new FormData();
+    fd.set("token", token);
+    photos.forEach((p, i) => fd.append("photo", p.blob, `${i + 1}.jpg`));
+    const res = await fetch("/api/public/photos", { method: "POST", body: fd }).catch(() => null);
+    if (!res?.ok) {
+      const why = await res?.json().then((j) => j.error).catch(() => null);
+      throw new Error(`${String(why ?? "Couldn't add your photos").replace(/\.$/, "")}. Try again, or remove the photos to continue without them.`);
+    }
+    sentPhotos.current = ids;
+  }
+
   async function pay(e: React.FormEvent) {
     e.preventDefault();
     if (!slot || !type) return;
@@ -115,35 +178,33 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
     setBusyLabel("Holding your slot…");
     setBusy(true);
     try {
-      const res = await fetch("/api/public/book", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          doctorId: doctor.id,
-          typeId: type.id,
-          startsAt: slot,
-          minutes: type.pricing_mode === "per_minute" ? minutes : undefined,
-          patient: {
-            fullName: form.fullName,
-            email: form.email,
-            phone: fullPhone(form.phone),
-            age: form.age ? Number(form.age) : undefined,
-            gender: form.gender || undefined,
-          },
-          reason: [concerns.join(", "), form.reason.trim()].filter(Boolean).join(". "),
-          consent: true, // agreed by tapping Pay under the consent line
-        }),
+      const h = await holdSlot({
+        doctorId: doctor.id,
+        typeId: type.id,
+        startsAt: slot,
+        minutes: type.pricing_mode === "per_minute" ? minutes : undefined,
+        patient: {
+          fullName: form.fullName,
+          email: form.email,
+          phone: fullPhone(form.phone),
+          age: form.age ? Number(form.age) : undefined,
+          gender: form.gender || undefined,
+        },
+        reason: [concerns.join(", "), form.reason.trim()].filter(Boolean).join(". "),
+        consent: true, // agreed by tapping Pay, as the line under it says
       });
-      const j = await res.json();
-      if (!res.ok) throw new Error(j.error ?? "Could not book");
-      if (j.free) {
+      if (photos.length || sentPhotos.current) {
+        setBusyLabel("Adding your photos…");
+        await sendPhotos(h.token);
+      }
+      if (h.free) {
         startNavProgress();
-        return router.push(`/b/${j.token}`);
+        return router.push(`/b/${h.token}`);
       }
 
       if (!(await loadRazorpay()) || !window.Razorpay) throw new Error("Couldn't load the payment window. Check your connection.");
       setBusyLabel("Opening payment…");
-      const c = j.checkout;
+      const c = h.checkout;
       const rzp = new window.Razorpay({
         key: c.key,
         order_id: c.orderId,
@@ -158,7 +219,7 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
           setBusy(true);
           startNavProgress();
           await fetch("/api/public/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(r) }).catch(() => null);
-          router.push(`/b/${j.token}`);
+          router.push(`/b/${h.token}`);
         },
         modal: {
           ondismiss: () => {
@@ -195,72 +256,76 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
   const tzLabel = tz === "Asia/Kolkata" ? "India time" : tz.replace("_", " ");
 
   return (
-    <div>
-      <div className="flex items-baseline gap-1.5">
-        <span className="text-[26px] font-semibold tracking-[-0.02em]">{formatINR(price.amountPaise)}</span>
-        <span className="text-[15px] text-slate-500">{priceNote}</span>
-      </div>
-
-      {/* 1. Consultation type */}
-      {types.length > 1 && types.length <= 2 ? (
-        <div className="mt-5 grid grid-cols-2 gap-1.5 rounded-[14px] bg-slate-100 p-1" role="radiogroup" aria-label="Consultation type">
-          {types.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              role="radio"
-              aria-checked={t.id === typeId}
-              onClick={() => { setTypeId(t.id); setStep("time"); }}
-              className={`rounded-[11px] px-2 py-2.5 text-sm font-semibold transition ${t.id === typeId ? "bg-white text-ink shadow-[0_1px_3px_rgba(0,0,0,0.12)]" : "text-slate-500"}`}
-            >
-              {t.name}
-            </button>
-          ))}
-        </div>
-      ) : types.length > 2 ? (
-        <div className="mt-5">
-          <div className="mb-2 text-[13px] font-semibold">Consultation</div>
-          <div className="flex flex-col gap-2" role="radiogroup" aria-label="Consultation type">
-            {shownTypes.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                role="radio"
-                aria-checked={t.id === typeId}
-                onClick={() => { setTypeId(t.id); setStep("time"); }}
-                className={`flex items-start justify-between gap-3 rounded-[14px] border p-3.5 text-left transition ${t.id === typeId ? "border-brand-600 bg-brand-50 ring-1 ring-brand-600" : "border-slate-200 bg-white hover:border-slate-400"}`}
-              >
-                <span className="min-w-0">
-                  <span className="block font-semibold">{t.name}</span>
-                  {t.description && <span className="mt-0.5 block text-[13px] leading-snug text-slate-500">{t.description}</span>}
-                </span>
-                <span className="shrink-0 text-sm font-semibold">{describePrice(t, formatINR)}</span>
-              </button>
-            ))}
+    <div ref={rootRef}>
+      {step === "time" && (
+        <>
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-[26px] font-semibold tracking-[-0.02em]">{formatINR(price.amountPaise)}</span>
+            <span className="text-[15px] text-slate-500">{priceNote}</span>
           </div>
-          {!showAllTypes && types.length > 5 && (
-            <button type="button" onClick={() => setShowAllTypes(true)} className="mt-2.5 text-sm font-semibold underline">
-              Show {types.length - 4} more
-            </button>
+
+          {/* 1. Consultation type */}
+          {types.length > 1 && types.length <= 2 ? (
+            <div className="mt-5 grid grid-cols-2 gap-1.5 rounded-[14px] bg-slate-100 p-1" role="radiogroup" aria-label="Consultation type">
+              {types.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={t.id === typeId}
+                  onClick={() => { setTypeId(t.id); setStep("time"); }}
+                  className={`rounded-[11px] px-2 py-2.5 text-sm font-semibold transition ${t.id === typeId ? "bg-white text-ink shadow-[0_1px_3px_rgba(0,0,0,0.12)]" : "text-slate-500"}`}
+                >
+                  {t.name}
+                </button>
+              ))}
+            </div>
+          ) : types.length > 2 ? (
+            <div className="mt-5">
+              <div className="mb-2 text-[13px] font-semibold">Consultation</div>
+              <div className="flex flex-col gap-2" role="radiogroup" aria-label="Consultation type">
+                {shownTypes.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={t.id === typeId}
+                    onClick={() => { setTypeId(t.id); setStep("time"); }}
+                    className={`flex items-start justify-between gap-3 rounded-[14px] border p-3.5 text-left transition ${t.id === typeId ? "border-brand-600 bg-brand-50 ring-1 ring-brand-600" : "border-slate-200 bg-white hover:border-slate-400"}`}
+                  >
+                    <span className="min-w-0">
+                      <span className="block font-semibold">{t.name}</span>
+                      {t.description && <span className="mt-0.5 block text-[13px] leading-snug text-slate-500">{t.description}</span>}
+                    </span>
+                    <span className="shrink-0 text-sm font-semibold">{describePrice(t, formatINR)}</span>
+                  </button>
+                ))}
+              </div>
+              {!showAllTypes && types.length > 5 && (
+                <button type="button" onClick={() => setShowAllTypes(true)} className="mt-2.5 text-sm font-semibold underline">
+                  Show {types.length - 4} more
+                </button>
+              )}
+            </div>
+          ) : type.description ? (
+            <p className="mt-2 text-sm text-slate-500">{type.name} · {type.description}</p>
+          ) : null}
+
+          {type.pricing_mode === "per_minute" && (
+            <div className="mt-5">
+              <div className="mb-2 text-[13px] font-semibold">How long?</div>
+              <div className="flex flex-wrap gap-1.5">
+                {minuteOptions(type).map((m) => (
+                  <button key={m} type="button" onClick={() => setMinutes(m)}
+                    className={`min-h-[44px] rounded-xl border px-3.5 text-sm font-medium ${m === minutes ? chipOn : chipOff}`}>
+                    {m} min
+                  </button>
+                ))}
+              </div>
+              <p className="hint">Paid in advance for the minutes you choose.</p>
+            </div>
           )}
-        </div>
-      ) : type.description ? (
-        <p className="mt-2 text-sm text-slate-500">{type.name} · {type.description}</p>
-      ) : null}
-
-      {type.pricing_mode === "per_minute" && (
-        <div className="mt-5">
-          <div className="mb-2 text-[13px] font-semibold">How long?</div>
-          <div className="flex flex-wrap gap-1.5">
-            {minuteOptions(type).map((m) => (
-              <button key={m} type="button" onClick={() => setMinutes(m)}
-                className={`min-h-[44px] rounded-xl border px-3.5 text-sm font-medium ${m === minutes ? chipOn : chipOff}`}>
-                {m} min
-              </button>
-            ))}
-          </div>
-          <p className="hint">Paid in advance for the minutes you choose.</p>
-        </div>
+        </>
       )}
 
       {step === "time" && (
@@ -325,7 +390,7 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
                 {slot ? formatInTimeZone(new Date(slot), tz, "EEE d MMM · h:mm a") : `${type.name} · pick a time`}
               </div>
             </div>
-            <button type="button" className="btn-primary min-h-[52px] rounded-[14px] px-7 text-base" disabled={!slot} onClick={() => { setStep("details"); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
+            <button type="button" className="btn-primary min-h-[52px] rounded-[14px] px-7 text-base" disabled={!slot} onClick={() => goTo("details")}>
               {slot ? "Continue" : "Pick a time"}
             </button>
           </StickyBar>
@@ -333,22 +398,19 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
       )}
 
       {step === "details" && slot && (
-        <form onSubmit={pay} className="mt-5">
-          <button type="button" className="-ml-1 inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-brand-600" onClick={() => setStep("time")}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
-            Change time
-          </button>
-          <div className="mt-1 flex items-center gap-3 rounded-2xl bg-slate-50 px-4 py-3.5">
-            <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand-50">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0E7C66" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 10h18" /></svg>
+        <form onSubmit={pay}>
+          <div className="sticky top-0 z-10 -mx-5 -mt-5 flex items-center gap-1 border-b border-slate-200 bg-white py-2 pl-2 pr-3 sm:-mx-7 sm:-mt-7 sm:rounded-t-[24px] sm:pl-4 sm:pr-5">
+            <button type="button" aria-label="Back to times" disabled={busy} className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-brand-600" onClick={() => goTo("time")}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+            </button>
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[15px] font-semibold">{formatInTimeZone(new Date(slot), tz, "EEE d MMM · h:mm a")}</div>
+              <div className="truncate text-xs text-slate-500">{type.name} · {price.minutes} min · {doctor.full_name}</div>
             </div>
-            <div className="min-w-0">
-              <div className="text-[15px] font-semibold">{formatInTimeZone(new Date(slot), tz, "EEE d MMM · h:mm a")}</div>
-              <div className="truncate text-[13px] text-slate-500">{type.name} · {price.minutes} min · {doctor.full_name}</div>
-            </div>
+            <button type="button" disabled={busy} className="min-h-[44px] shrink-0 px-2 text-[13px] font-semibold text-brand-600" onClick={() => goTo("time")}>Change</button>
           </div>
 
-          <h3 className="mt-6 text-[20px] font-semibold tracking-[-0.02em]">Who is the patient?</h3>
+          <h3 className="mt-5 text-[22px] font-semibold tracking-[-0.02em]">Who is the patient?</h3>
           <p className="mb-4 mt-0.5 text-[13px] text-slate-500">Only the doctor sees this.</p>
 
           <div className="space-y-4">
@@ -401,16 +463,13 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
                 })}
               </div>
               <label htmlFor="bw-reason" className="sr-only">More details</label>
-              <textarea id="bw-reason" className="input mt-2.5 resize-none text-[15px]" rows={2} value={form.reason} onChange={set("reason")} placeholder="Anything else the doctor should know, like how long you've had it" />
+              <textarea id="bw-reason" className="input mt-2.5 resize-none text-[15px]" rows={2} value={form.reason} onChange={set("reason")} placeholder="Anything else the doctor should know" />
             </div>
+            <PatientPhotos photos={photos} onChange={setPhotos} disabled={busy} />
             {err && <p className="rounded-xl bg-red-50 px-3.5 py-2.5 text-sm text-red-700">{err}</p>}
           </div>
 
           <StickyBar column>
-            <p className="text-center text-[12px] leading-snug text-slate-500">
-              By {price.amountPaise === 0 ? "booking" : "paying"}, you agree to a video consultation with {doctor.full_name} and to share these details with the doctor. Not for emergencies: call 112.{" "}
-              <a href="/terms" target="_blank" className="underline">Terms</a> · <a href="/refund-policy" target="_blank" className="underline">Refunds</a> · <a href="/privacy" target="_blank" className="underline">Privacy</a>
-            </p>
             <button className="btn-primary min-h-[54px] w-full rounded-[14px] text-base" disabled={busy}>
               {busy ? (
                 <>
@@ -418,7 +477,9 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
                 </>
               ) : price.amountPaise === 0 ? "Confirm booking" : `Pay ${formatINR(price.amountPaise)}`}
             </button>
-            {price.amountPaise > 0 && <span className="text-center text-xs text-slate-500">UPI, cards or net banking · Secured by Razorpay</span>}
+            <p className="-mx-3 text-center text-[11.5px] text-slate-500">
+              By {price.amountPaise === 0 ? "booking" : "paying"} you accept the <a href="/terms" target="_blank" className="underline">terms</a>. Emergency? Call 112.
+            </p>
           </StickyBar>
         </form>
       )}

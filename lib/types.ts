@@ -63,6 +63,7 @@ export type Booking = {
   status: BookingStatus;
   hold_expires_at: string | null;
   reason: string;
+  photo_paths: string[];
   consent_at: string;
   razorpay_order_id: string | null;
   razorpay_payment_id: string | null;

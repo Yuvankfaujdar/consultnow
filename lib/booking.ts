@@ -126,6 +126,8 @@ export const bookingInput = z.object({
   }),
   reason: z.string().trim().max(1000).default(""),
   consent: z.literal(true, { message: "Please accept the teleconsultation consent" }),
+  /** Token of the patient's own unpaid booking that this one takes over from. */
+  replaces: z.string().regex(/^[a-f0-9]{32}$/).optional(),
 });
 export type BookingInput = z.infer<typeof bookingInput>;
 
@@ -168,6 +170,12 @@ export async function createBooking(raw: unknown, meta: { ip: string }) {
   const { minutes, amountPaise } = quote(type, input.minutes);
 
   await expireStaleHolds(doctor.id);
+  if (input.replaces) {
+    must(
+      await db().from("bookings").update({ status: "expired" })
+        .eq("access_token", input.replaces).eq("doctor_id", doctor.id).eq("source", "patient").eq("status", "pending_payment"),
+    );
+  }
   const [byEmail, byPhone] = await Promise.all([
     db().from("bookings").select("id").eq("doctor_id", doctor.id).eq("status", "pending_payment").eq("patient_email", input.patient.email),
     db().from("bookings").select("id").eq("doctor_id", doctor.id).eq("status", "pending_payment").eq("patient_phone", phone),

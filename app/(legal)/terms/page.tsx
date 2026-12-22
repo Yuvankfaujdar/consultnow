@@ -32,6 +32,7 @@ export default function Terms() {
 
       <h2>Booking and payment</h2>
       <ul>
+        <li>By booking you consent to a video consultation with the doctor you chose, and to sharing the details and any photos you add with that doctor.</li>
         <li>You pay the price shown on the doctor&apos;s booking page, in Indian rupees, before the consultation. Payments are processed securely by Razorpay; we never see or store your card details.</li>
         <li>An unpaid booking holds the time for 5 minutes and is then released.</li>
         <li>After payment you receive a confirmation and a Google Meet link by email.</li>
