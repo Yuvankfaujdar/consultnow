@@ -145,11 +145,23 @@ async function finishNewDoctor(doctorId: string, fd: FormData): Promise<SetupNot
   };
 
   await step(async () => {
-    const names = fd.getAll("c_name").map(String);
-    const durations = fd.getAll("c_duration").map(String);
-    const prices = fd.getAll("c_price").map(String);
+    const all = (k: string) => fd.getAll(k).map(String);
+    const [names, modes, durations, prices, perMin, mins, maxs] = ["c_name", "c_mode", "c_duration", "c_price", "c_per_minute", "c_min", "c_max"].map(all);
+    const clamp = (x: number, d: number) => Math.min(240, Math.max(1, Math.round(x) || d));
     const rows = names
-      .map((name, i) => ({ name: name.trim() || "Online consultation", duration: Number(durations[i]) || 15, price: prices[i]?.trim() ?? "" }))
+      .map((name, i) => {
+        const perMinute = modes[i] === "per_minute";
+        const lo = clamp(Number(mins[i]), 1);
+        const hi = Math.max(lo, clamp(Number(maxs[i]), 30));
+        return {
+          name: name.trim() || "Online consultation",
+          perMinute,
+          price: (perMinute ? perMin[i] : prices[i])?.trim() ?? "",
+          duration: clamp(Number(durations[i]), 15),
+          lo,
+          hi,
+        };
+      })
       .filter((c) => c.price);
     if (!rows.length) return null;
     must(
@@ -158,16 +170,19 @@ async function finishNewDoctor(doctorId: string, fd: FormData): Promise<SetupNot
           doctor_id: doctorId,
           name: c.name,
           description: "",
-          pricing_mode: "slot",
-          duration_minutes: Math.min(240, Math.max(5, c.duration)),
-          price_paise: rupeesToPaise(c.price),
-          minute_step: 5,
+          pricing_mode: c.perMinute ? "per_minute" : "slot",
+          duration_minutes: c.perMinute ? null : c.duration,
+          price_paise: c.perMinute ? null : rupeesToPaise(c.price),
+          per_minute_paise: c.perMinute ? rupeesToPaise(c.price) : null,
+          min_minutes: c.perMinute ? c.lo : null,
+          max_minutes: c.perMinute ? c.hi : null,
+          minute_step: c.perMinute ? (c.hi - c.lo <= 15 ? 1 : 5) : 5,
           is_active: true,
           sort_order: i,
         })),
       ),
     );
-    return `Added ${rows.map((c) => `"${c.name}" at ${formatINR(rupeesToPaise(c.price))}`).join(", ")}`;
+    return `Added ${rows.map((c) => `"${c.name}" at ${formatINR(rupeesToPaise(c.price))}${c.perMinute ? "/min" : ""}`).join(", ")}`;
   }, "Couldn't add the consultations");
 
   await step(async () => {
@@ -334,7 +349,7 @@ export async function saveConsultationType(_: ActionResult, fd: FormData): Promi
     const r = id
       ? await db().from("consultation_types").update(row).eq("id", id).eq("doctor_id", doctorId)
       : await db().from("consultation_types").insert(row);
-    if (r.error) throw new Error(r.error.message.includes("check") ? "Please check the numbers (durations 5–240 min, max ≥ min)" : r.error.message);
+    if (r.error) throw new Error(r.error.message.includes("check") ? "Please check the numbers (durations 1–240 min, max ≥ min)" : r.error.message);
     revalidateDoctor(doctorId);
   });
 }

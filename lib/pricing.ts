@@ -17,9 +17,12 @@ export type ConsultationType = {
 /** Durations a patient can choose for this consultation type. */
 export function minuteOptions(t: ConsultationType): number[] {
   if (t.pricing_mode === "slot") return [t.duration_minutes!];
-  const out: number[] = [];
+  // The minimum, then round steps (1, 5, 10, 15 … for min 1, step 5), then the maximum.
+  const lo = t.min_minutes!, hi = t.max_minutes!;
   const step = Math.max(1, t.minute_step);
-  for (let m = t.min_minutes!; m <= t.max_minutes!; m += step) out.push(m);
+  const out = [lo];
+  for (let m = Math.floor(lo / step) * step + step; m < hi; m += step) out.push(m);
+  if (hi > lo) out.push(hi);
   return out;
 }
 

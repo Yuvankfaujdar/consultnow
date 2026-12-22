@@ -242,60 +242,78 @@ function TimeSelect({ value, onChange, min, max }: { value: string; onChange: (v
 /* Consultations on the create form                                    */
 /* ------------------------------------------------------------------ */
 
-type Draft = { key: number; name: string; duration: string; price: string };
+type Draft = { key: number; name: string; mode: "slot" | "per_minute"; duration: string; price: string; perMinute: string; min: string; max: string };
 
-/** Several consultation types for a new doctor. Submits c_name[], c_duration[], c_price[]. */
+const blank = (key: number, name: string): Draft => ({ key, name, mode: "slot", duration: "15", price: "", perMinute: "", min: "1", max: "30" });
+
+/**
+ * Several consultation types for a new doctor, each a fixed price per slot or a price
+ * per minute. Submits parallel c_* fields, one entry per row.
+ */
 export function ConsultationsInput() {
-  const [rows, setRows] = useState<Draft[]>([{ key: 0, name: "Online consultation", duration: "15", price: "" }]);
+  const [rows, setRows] = useState<Draft[]>([blank(0, "Online consultation")]);
   const set = (key: number, patch: Partial<Draft>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
-  const suggestions = ["Follow-up", "Second opinion", "Report review"];
+  const suggestions = ["Follow-up", "Quick query", "Report review"];
 
   return (
     <div className="space-y-3">
       {rows.map((r, i) => (
-        <div key={r.key} className="grid gap-3 rounded-2xl bg-slate-50 p-3 sm:grid-cols-[1fr_140px_140px_auto] sm:items-end">
-          <div>
-            <label className="label">Name</label>
-            <input name="c_name" className="input" value={r.name} onChange={(e) => set(r.key, { name: e.target.value })} placeholder="Online consultation" />
-          </div>
-          <div>
-            <label className="label">Length</label>
-            <select name="c_duration" className="input" value={r.duration} onChange={(e) => set(r.key, { duration: e.target.value })}>
-              {[10, 15, 20, 30, 45, 60].map((m) => (
-                <option key={m} value={m}>{m} min</option>
+        <div key={r.key} className="space-y-3 rounded-2xl bg-slate-50 p-3">
+          <input type="hidden" name="c_mode" value={r.mode} />
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="min-w-[180px] flex-1">
+              <label className="label">Name</label>
+              <input name="c_name" className="input" value={r.name} onChange={(e) => set(r.key, { name: e.target.value })} placeholder="Online consultation" />
+            </div>
+            <div role="radiogroup" aria-label="Pricing" className="grid grid-cols-2 gap-1 rounded-xl bg-slate-200/70 p-1">
+              {([["slot", "Fixed price"], ["per_minute", "Per minute"]] as const).map(([v, l]) => (
+                <button key={v} type="button" role="radio" aria-checked={r.mode === v} onClick={() => set(r.key, { mode: v })}
+                  className={`min-h-[36px] rounded-lg px-3 text-sm font-semibold ${r.mode === v ? "bg-white text-ink shadow-sm" : "text-slate-600"}`}>
+                  {l}
+                </button>
               ))}
-            </select>
-          </div>
-          <div>
-            <label className="label">Price (₹)</label>
-            <input name="c_price" inputMode="decimal" className="input" value={r.price} onChange={(e) => set(r.key, { price: e.target.value })} placeholder="500" />
-          </div>
-          <div className="flex h-[42px] items-center">
+            </div>
             {rows.length > 1 && (
-              <button
-                type="button"
-                aria-label={`Remove consultation ${i + 1}`}
-                className="rounded-lg p-2 text-slate-400 hover:bg-slate-200 hover:text-red-600"
-                onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}
-              >
-                <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2}>
-                  <path d="M5 5l10 10M15 5L5 15" />
-                </svg>
+              <button type="button" aria-label={`Remove consultation ${i + 1}`} className="rounded-lg p-2 text-slate-400 hover:bg-slate-200 hover:text-red-600"
+                onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}>
+                <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2}><path d="M5 5l10 10M15 5L5 15" /></svg>
               </button>
             )}
           </div>
+          {r.mode === "slot" ? (
+            <div className="grid grid-cols-2 gap-3 sm:max-w-sm">
+              <div>
+                <label className="label">Length (minutes)</label>
+                <input name="c_duration" type="number" inputMode="numeric" min={1} max={240} className="input" value={r.duration} onChange={(e) => set(r.key, { duration: e.target.value })} />
+              </div>
+              <div>
+                <label className="label">Price (₹)</label>
+                <input name="c_price" inputMode="decimal" className="input" value={r.price} onChange={(e) => set(r.key, { price: e.target.value })} placeholder="500" />
+              </div>
+              <input type="hidden" name="c_per_minute" value="" /><input type="hidden" name="c_min" value="" /><input type="hidden" name="c_max" value="" />
+            </div>
+          ) : (
+            <div className="grid grid-cols-3 gap-3 sm:max-w-md">
+              <div>
+                <label className="label">₹ per minute</label>
+                <input name="c_per_minute" inputMode="decimal" className="input" value={r.perMinute} onChange={(e) => set(r.key, { perMinute: e.target.value })} placeholder="30" />
+              </div>
+              <div>
+                <label className="label">Min minutes</label>
+                <input name="c_min" type="number" inputMode="numeric" min={1} max={240} className="input" value={r.min} onChange={(e) => set(r.key, { min: e.target.value })} />
+              </div>
+              <div>
+                <label className="label">Max minutes</label>
+                <input name="c_max" type="number" inputMode="numeric" min={1} max={240} className="input" value={r.max} onChange={(e) => set(r.key, { max: e.target.value })} />
+              </div>
+              <input type="hidden" name="c_duration" value="" /><input type="hidden" name="c_price" value="" />
+              <p className="hint col-span-3 !mt-0">The patient picks how many minutes and pays for them in advance.</p>
+            </div>
+          )}
         </div>
       ))}
-      <button
-        type="button"
-        className="text-sm font-semibold text-brand-600"
-        onClick={() =>
-          setRows((rs) => [
-            ...rs,
-            { key: Math.max(...rs.map((x) => x.key)) + 1, name: suggestions.find((s) => !rs.some((x) => x.name === s)) ?? "", duration: "15", price: "" },
-          ])
-        }
-      >
+      <button type="button" className="text-sm font-semibold text-brand-600"
+        onClick={() => setRows((rs) => [...rs, blank(Math.max(...rs.map((x) => x.key)) + 1, suggestions.find((s) => !rs.some((x) => x.name === s)) ?? "")])}>
         + Add another consultation
       </button>
     </div>

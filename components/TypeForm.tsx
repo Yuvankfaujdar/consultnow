@@ -32,7 +32,7 @@ export function TypeForm({ doctorId, type }: { doctorId: string; type?: Consulta
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className="label">Slot length (minutes)</label>
-              <input name="duration_minutes" type="number" min={5} max={240} className="input" defaultValue={type?.duration_minutes ?? 15} />
+              <input name="duration_minutes" type="number" min={1} max={240} className="input" defaultValue={type?.duration_minutes ?? 15} />
             </div>
             <div>
               <label className="label">Price (₹)</label>
@@ -47,11 +47,11 @@ export function TypeForm({ doctorId, type }: { doctorId: string; type?: Consulta
             </div>
             <div>
               <label className="label">Minimum minutes</label>
-              <input name="min_minutes" type="number" min={1} className="input" defaultValue={type?.min_minutes ?? 10} />
+              <input name="min_minutes" type="number" min={1} max={240} className="input" defaultValue={type?.min_minutes ?? 1} />
             </div>
             <div>
               <label className="label">Maximum minutes</label>
-              <input name="max_minutes" type="number" min={1} className="input" defaultValue={type?.max_minutes ?? 30} />
+              <input name="max_minutes" type="number" min={1} max={240} className="input" defaultValue={type?.max_minutes ?? 30} />
             </div>
             <div>
               <label className="label">Step (minutes)</label>

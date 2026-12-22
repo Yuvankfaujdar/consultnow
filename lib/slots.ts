@@ -51,7 +51,8 @@ export function generateSlots(o: SlotOptions): Date[] {
   const today = todayIn(o.tz, now);
   if (o.date < today || o.date > addDays(today, o.bookingWindowDays)) return [];
 
-  const step = o.stepMinutes ?? Math.min(15, o.durationMinutes);
+  // Start times every 5–15 minutes, so very short consultations don't flood the picker.
+  const step = o.stepMinutes ?? Math.min(15, Math.max(5, o.durationMinutes));
   const earliest = new Date(now.getTime() + o.minNoticeMinutes * MIN);
   const wd = weekdayOf(o.date);
   const out = new Map<number, Date>();

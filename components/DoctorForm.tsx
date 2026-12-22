@@ -73,7 +73,7 @@ export function DoctorForm({ doctor }: { doctor?: Doctor }) {
         <>
           <fieldset className="space-y-3">
             <legend className="mb-1 text-sm font-semibold text-slate-900">Consultations</legend>
-            <p className="-mt-1 text-sm text-slate-500">Leave a price empty to skip that row. You can add per-minute pricing later on the doctor&apos;s page.</p>
+            <p className="-mt-1 text-sm text-slate-500">Leave a price empty to skip that row. Choose a fixed price per slot or a price per minute.</p>
             <ConsultationsInput />
           </fieldset>
 
