@@ -163,7 +163,7 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
         modal: {
           ondismiss: () => {
             setBusy(false);
-            setErr("Payment was not completed. Your slot is held for 15 minutes. Tap Pay to try again.");
+            setErr("Payment was not completed. Your slot is held for 5 minutes. Tap Pay to try again.");
           },
         },
       });

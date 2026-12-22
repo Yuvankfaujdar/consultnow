@@ -10,7 +10,7 @@ import * as rzp from "@/lib/razorpay";
 import * as gcal from "@/lib/google";
 import type { Booking, Doctor, Patient } from "@/lib/types";
 
-const HOLD_MINUTES = 15;
+const HOLD_MINUTES = 5;
 /** A "processing"/"creating" claim older than this is treated as abandoned (crash) and retried. */
 const STALE_CLAIM_MS = 10 * 60_000;
 const MAX_LIVE_HOLDS_PER_CONTACT = 2;
@@ -174,7 +174,7 @@ export async function createBooking(raw: unknown, meta: { ip: string }) {
   ]);
   const liveHolds = new Set([...must(byEmail), ...must(byPhone)].map((r) => r.id));
   if (liveHolds.size >= MAX_LIVE_HOLDS_PER_CONTACT) {
-    throw new BusinessError("You already have a booking waiting for payment. Complete it, or wait 15 minutes and try again.");
+    throw new BusinessError("You already have a booking waiting for payment. Complete it, or wait 5 minutes and try again.");
   }
 
   const startsAt = new Date(input.startsAt);

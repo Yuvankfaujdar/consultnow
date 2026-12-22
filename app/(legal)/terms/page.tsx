@@ -33,7 +33,7 @@ export default function Terms() {
       <h2>Booking and payment</h2>
       <ul>
         <li>You pay the price shown on the doctor&apos;s booking page, in Indian rupees, before the consultation. Payments are processed securely by Razorpay; we never see or store your card details.</li>
-        <li>An unpaid booking holds the time for 15 minutes and is then released.</li>
+        <li>An unpaid booking holds the time for 5 minutes and is then released.</li>
         <li>After payment you receive a confirmation and a Google Meet link by email.</li>
         <li>Per-minute consultations are charged for the number of minutes you choose when booking.</li>
       </ul>
