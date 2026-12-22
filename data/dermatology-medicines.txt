@@ -1,0 +1,369 @@
+# category | medicine (generic) | form | strengths, separated by ; | common Indian brands | caution
+# One line per medicine and form.
+
+## Acne
+Acne | Adapalene | gel | 0.1%; 0.3% | Adaferin, Deriva, Adapen | Avoid in pregnancy
+Acne | Adapalene | cream | 0.1% | Deriva | Avoid in pregnancy
+Acne | Adapalene + Benzoyl peroxide | gel | 0.1% + 2.5%; 0.3% + 2.5% | Epiduo, Deriva-BPO | Avoid in pregnancy
+Acne | Adapalene + Clindamycin | gel | 0.1% + 1% | Deriva-C, Deriva-CMS | Avoid in pregnancy
+Acne | Azelaic acid | cream | 10%; 20% | Aziderm |
+Acne | Azelaic acid | gel | 15% | Aziderm |
+Acne | Benzoyl peroxide | gel | 2.5%; 4%; 5%; 10% | Benzac AC, Persol AC, Brevoxyl |
+Acne | Benzoyl peroxide | face wash | 2.5%; 4%; 5% | Benzac |
+Acne | Clindamycin | gel | 1% | Clindac A, Faceclin |
+Acne | Clindamycin | lotion | 1% | Clindac A |
+Acne | Clindamycin + Benzoyl peroxide | gel | 1% + 2.5%; 1% + 5% |  |
+Acne | Clindamycin + Nicotinamide | gel | 1% + 4% | Clear Gel, Faceclin-NC |
+Acne | Clindamycin + Tretinoin | gel | 1% + 0.025% | | Avoid in pregnancy
+Acne | Dapsone | gel | 5%; 7.5% | Acnedap |
+Acne | Glycolic acid | cream | 6%; 10%; 12% | Glyco 6, Glyco-A |
+Acne | Glycolic acid | face wash | 1% |  |
+Acne | Minocycline | gel | 4% |  | Avoid in pregnancy
+Acne | Nadifloxacin | cream | 1% | Nadibact, Nadoxin |
+Acne | Nicotinamide | gel | 4% | Nicogel |
+Acne | Salicylic acid | face wash | 1%; 2% | Saslic, Salicylix |
+Acne | Salicylic acid | gel | 1%; 2% |  |
+Acne | Tazarotene | gel | 0.05%; 0.1% | Tazret, Latez | Not in pregnancy
+Acne | Tazarotene | cream | 0.05%; 0.1% | Tazret | Not in pregnancy
+Acne | Tretinoin | cream | 0.025%; 0.05%; 0.1% | Retino-A, A-Ret | Avoid in pregnancy
+Acne | Tretinoin | gel | 0.025%; 0.04%; 0.05%; 0.1% | A-Ret, Retino-A Micro | Avoid in pregnancy
+Acne | Isotretinoin | capsule | 5 mg; 10 mg; 20 mg; 30 mg; 40 mg | Sotret, Isotroin, Tretiva | Not in pregnancy. Contraception and blood tests needed
+Acne | Azithromycin | tablet | 250 mg; 500 mg | Azithral, Azee, Zithrox |
+Acne | Doxycycline | capsule | 100 mg | Doxy-1 | Avoid in pregnancy and under 8 years
+Acne | Doxycycline | tablet | 100 mg | Doxt | Avoid in pregnancy and under 8 years
+Acne | Doxycycline (modified release) | capsule | 40 mg |  | Avoid in pregnancy and under 8 years
+Acne | Doxycycline + Lactobacillus | capsule | 100 mg + 5 billion spores | Doxt-SL, Doxy-1 L-DR | Avoid in pregnancy and under 8 years
+Acne | Minocycline | capsule | 50 mg; 100 mg | Minoz | Avoid in pregnancy and under 8 years
+Acne | Minocycline (extended release) | tablet | 45 mg; 65 mg; 90 mg | Minoz ER | Avoid in pregnancy and under 8 years
+Acne | Lymecycline | capsule | 408 mg | Lymzit, Lymerite | Avoid in pregnancy and under 8 years
+Acne | Ethinylestradiol + Cyproterone | tablet | 35 mcg + 2 mg | Diane-35, Ginette-35 | Not in pregnancy. Check clot risk
+Acne | Ethinylestradiol + Drospirenone | tablet | 30 mcg + 3 mg; 20 mcg + 3 mg | Yasmin, Yaz, Dronis | Not in pregnancy. Check clot risk
+Acne | Spironolactone | tablet | 25 mg; 50 mg; 100 mg | Aldactone | Not in pregnancy. Check potassium
+Acne | Zinc | tablet | 50 mg |  |
+
+## Rosacea
+Rosacea | Metronidazole | gel | 0.75%; 1% | Metrogyl, Rozex |
+Rosacea | Ivermectin | cream | 1% |  |
+
+## Pigmentation
+Pigmentation | Hydroquinone | cream | 2%; 3%; 4%; 5% | Eukroma, Melalite | Short courses only
+Pigmentation | Hydroquinone + Tretinoin + Mometasone | cream | 2% + 0.025% + 0.1% | Melacare, Skinlite, Elosone HT | Contains a steroid. Short courses only. Avoid in pregnancy
+Pigmentation | Hydroquinone + Tretinoin + Fluocinolone | cream | 2% + 0.025% + 0.01%; 4% + 0.05% + 0.01% | Tri-Luma | Contains a steroid. Short courses only. Avoid in pregnancy
+Pigmentation | Kojic acid | cream | 2% | Kojivit |
+Pigmentation | Arbutin | cream | 2%; 5% |  |
+Pigmentation | Tranexamic acid | cream | 3%; 5% |  |
+Pigmentation | Tranexamic acid | serum | 3%; 5% |  |
+Pigmentation | Tranexamic acid | tablet | 250 mg; 500 mg | Pause, Trapic, Texakind | Check clot risk
+Pigmentation | Vitamin C (Ascorbic acid) | serum | 10%; 15%; 20% |  |
+Pigmentation | Glutathione | tablet | 250 mg; 500 mg |  |
+
+## Topical steroids
+Steroid cream | Hydrocortisone acetate | cream | 1% |  | Mild steroid
+Steroid cream | Hydrocortisone butyrate | cream | 0.1% |  |
+Steroid cream | Desonide | cream | 0.05% | Desowen | Mild steroid
+Steroid cream | Desonide | lotion | 0.05% | Desowen | Mild steroid
+Steroid cream | Clobetasone butyrate | cream | 0.05% | Eumosone |
+Steroid cream | Fluticasone propionate | cream | 0.05% | Flutivate |
+Steroid cream | Fluticasone propionate | ointment | 0.005% | Flutivate |
+Steroid cream | Mometasone furoate | cream | 0.1% | Momate, Elocon, Elosone |
+Steroid cream | Mometasone furoate | ointment | 0.1% | Momate, Elocon |
+Steroid cream | Mometasone furoate | lotion | 0.1% | Momate, Elocon |
+Steroid cream | Methylprednisolone aceponate | cream | 0.1% | Advantan |
+Steroid cream | Fluocinolone acetonide | cream | 0.01%; 0.025% | Flucort |
+Steroid cream | Fluocinolone acetonide | scalp oil | 0.01% |  |
+Steroid cream | Triamcinolone acetonide | cream | 0.1% |  |
+Steroid cream | Triamcinolone acetonide | oral paste | 0.1% | Kenacort, Tess |
+Steroid cream | Betamethasone valerate | cream | 0.05%; 0.1%; 0.12% | Betnovate |
+Steroid cream | Betamethasone dipropionate | cream | 0.05%; 0.064% | Diprovate |
+Steroid cream | Betamethasone dipropionate | lotion | 0.05% | Diprovate |
+Steroid cream | Beclomethasone dipropionate | cream | 0.025% |  |
+Steroid cream | Halometasone | cream | 0.05% | Halovate | Strong steroid
+Steroid cream | Clobetasol propionate | cream | 0.05% | Tenovate, Clobetamil, Lobate | Very strong steroid. Not for face or folds
+Steroid cream | Clobetasol propionate | ointment | 0.05% | Tenovate | Very strong steroid. Not for face or folds
+Steroid cream | Clobetasol propionate | lotion | 0.05% |  | Very strong steroid. Not for face or folds
+Steroid cream | Clobetasol propionate | shampoo | 0.05% |  | Very strong steroid
+Steroid cream | Halobetasol propionate | cream | 0.05% | Halox | Very strong steroid. Not for face or folds
+Steroid cream | Halobetasol propionate | ointment | 0.05% | Halox | Very strong steroid. Not for face or folds
+
+## Steroid combinations
+Steroid combination | Mometasone + Fusidic acid | cream | 0.1% + 2% | Momate-F | Contains a steroid
+Steroid combination | Mometasone + Salicylic acid | ointment | 0.1% + 5% | Momate-S | Contains a steroid
+Steroid combination | Betamethasone valerate + Fusidic acid | cream | 0.1% + 2%; 0.12% + 2% | Fucibet, Fusiwal-B | Contains a steroid
+Steroid combination | Betamethasone + Neomycin | cream | 0.1% + 0.5%; 0.12% + 0.5% | Betnovate-N | Contains a steroid
+Steroid combination | Betamethasone dipropionate + Salicylic acid | ointment | 0.05% + 3%; 0.064% + 3% | Diprosalic | Contains a steroid
+Steroid combination | Betamethasone dipropionate + Salicylic acid | lotion | 0.05% + 2% | Diprosalic | Contains a steroid
+Steroid combination | Clobetasol + Salicylic acid | ointment | 0.05% + 3%; 0.05% + 6% | Tenovate-S, Clobetamil-S | Very strong steroid
+Steroid combination | Halobetasol + Salicylic acid | ointment | 0.05% + 3%; 0.05% + 6% | Halox-S | Very strong steroid
+Steroid combination | Hydrocortisone + Fusidic acid | cream | 1% + 2% | Fucidin-H | Contains a steroid
+
+## Steroid-sparing and eczema
+Eczema | Tacrolimus | ointment | 0.03%; 0.1% | Tacroz, Protopic, Tacrovate, Talimus | 0.1% from age 16 only
+Eczema | Pimecrolimus | cream | 1% | Elidel, Pacroma |
+Eczema | Crisaborole | ointment | 2% |  |
+Eczema | Tofacitinib | cream | 2% |  |
+Eczema | Tofacitinib | tablet | 5 mg; 11 mg | Tofajak, Jaktofa | Screen for TB and infection. Not in pregnancy
+Eczema | Baricitinib | tablet | 2 mg; 4 mg | Olumiant | Screen for TB and infection. Not in pregnancy
+Eczema | Upadacitinib | tablet | 15 mg; 30 mg | Rinvoq | Screen for TB and infection. Not in pregnancy
+Eczema | Abrocitinib | tablet | 50 mg; 100 mg; 200 mg | Cibinqo | Screen for TB and infection. Not in pregnancy
+Eczema | Dupilumab | injection | 200 mg; 300 mg | Dupixent |
+
+## Psoriasis
+Psoriasis | Calcipotriol | ointment | 0.005% | Daivonex |
+Psoriasis | Calcipotriol + Betamethasone dipropionate | ointment | 0.005% + 0.05% | Daivobet | Contains a steroid
+Psoriasis | Calcipotriol + Betamethasone dipropionate | gel | 0.005% + 0.05% | Daivobet | Contains a steroid
+Psoriasis | Calcitriol | ointment | 3 mcg/g |  |
+Psoriasis | Tapinarof | cream | 1% | Psorituf |
+Psoriasis | Dithranol + Salicylic acid + Coal tar | ointment | 1.15% + 1.15% + 5.3% | Derobin | Stains skin and clothes
+Psoriasis | Coal tar + Salicylic acid | shampoo | 1% + 3% |  |
+Psoriasis | Coal tar + Salicylic acid | ointment | 6% + 3% | Salytar |
+Psoriasis | Coal tar + Salicylic acid | scalp solution | 1% + 3% | Ionax-T, Protar |
+Psoriasis | Methotrexate | tablet | 2.5 mg; 5 mg; 7.5 mg; 10 mg; 15 mg | Folitrax, Imutrex | ONCE A WEEK only. Not in pregnancy. Blood tests needed
+Psoriasis | Methotrexate | injection | 7.5 mg; 10 mg; 15 mg; 20 mg; 25 mg | Folitrax | ONCE A WEEK only. Not in pregnancy. Blood tests needed
+Psoriasis | Acitretin | capsule | 10 mg; 25 mg | Acitrin, Acetec | Not in pregnancy, or for 3 years after
+Psoriasis | Cyclosporine | capsule | 25 mg; 50 mg; 100 mg | Sandimmun Neoral, Panimun Bioral, Imusporin | Check blood pressure and kidneys
+Psoriasis | Apremilast | tablet | 10 mg; 20 mg; 30 mg | Apraize, Aprezo | Avoid in pregnancy
+Psoriasis | Methoxsalen | tablet | 10 mg | Melanocyl, Macsoralen | Only with supervised light treatment
+Psoriasis | Secukinumab | injection | 150 mg | Scapho | Screen for TB and infection
+Psoriasis | Ixekizumab | injection | 80 mg | Copellor | Screen for TB and infection
+Psoriasis | Adalimumab | injection | 40 mg | Exemptia | Screen for TB and infection
+Psoriasis | Etanercept | injection | 25 mg; 50 mg | Etacept, Enbrel, Intacept | Screen for TB and infection
+Psoriasis | Infliximab | injection | 100 mg | Remicade, Infimab | Screen for TB and infection
+Psoriasis | Ustekinumab | injection | 45 mg; 90 mg | Stelara | Screen for TB and infection
+Psoriasis | Guselkumab | injection | 100 mg | Tremfya | Screen for TB and infection
+Psoriasis | Tildrakizumab | injection | 100 mg | Ilumya | Screen for TB and infection
+Psoriasis | Itolizumab | injection | 25 mg | Alzumab | Screen for TB and infection
+
+## Fungal infections
+Fungal infection | Clotrimazole | cream | 1% | Candid, Canesten, Surfaz |
+Fungal infection | Clotrimazole | lotion | 1% | Candid |
+Fungal infection | Clotrimazole | dusting powder | 1% | Candid, Abzorb |
+Fungal infection | Clotrimazole | mouth paint | 1% | Candid |
+Fungal infection | Clotrimazole | vaginal tablet | 100 mg; 200 mg; 500 mg | Candid-V6, Canesten |
+Fungal infection | Miconazole | cream | 2% | Daktarin, Zole |
+Fungal infection | Ketoconazole | cream | 2% | Nizral, Phytoral, Ketostar |
+Fungal infection | Ketoconazole | soap | 2% | Ketostar, Phytoral |
+Fungal infection | Ketoconazole | tablet | 200 mg | Nizral, Phytoral | Liver risk. Rarely first choice
+Fungal infection | Luliconazole | cream | 1% | Lulifin, Lulican, Luliz, Lulibet |
+Fungal infection | Luliconazole | lotion | 1% | Lulifin, Luliz |
+Fungal infection | Luliconazole | nail solution | 5% |  |
+Fungal infection | Sertaconazole | cream | 2% | Onabet, Sertacide |
+Fungal infection | Sertaconazole | lotion | 2% | Onabet |
+Fungal infection | Eberconazole | cream | 1% | Ebernet |
+Fungal infection | Oxiconazole | cream | 1% | Zoderm |
+Fungal infection | Efinaconazole | nail solution | 10% |  |
+Fungal infection | Terbinafine | cream | 1% | Lamisil, Terbicip, Sebifin, Zimig |
+Fungal infection | Terbinafine | dusting powder | 1% |  |
+Fungal infection | Butenafine | cream | 1% | Butop, Fintop |
+Fungal infection | Amorolfine | cream | 0.25% | Amrolstar, Loceryl |
+Fungal infection | Amorolfine | nail lacquer | 5% | Loceryl |
+Fungal infection | Ciclopirox olamine | cream | 1% | Onylac, Olamin |
+Fungal infection | Ciclopirox | nail lacquer | 8% | Onylac |
+Fungal infection | Tolnaftate | cream | 1% | Tinaderm |
+Fungal infection | Whitfield (Benzoic acid + Salicylic acid) | ointment | 6% + 3% | Ringcutter |
+Fungal infection | Nystatin | oral suspension | 1 lakh IU/ml | Mycostatin |
+Fungal infection | Selenium sulfide | shampoo | 1%; 2.5% | Selsun |
+Fungal infection | Itraconazole | capsule | 100 mg; 200 mg | Canditral, Itaspor, Candiforce, Itrasys | Check interactions. Avoid in heart failure and pregnancy
+Fungal infection | Itraconazole (super bioavailable) | capsule | 50 mg; 65 mg; 100 mg; 130 mg |  | Check interactions. Avoid in heart failure and pregnancy
+Fungal infection | Terbinafine | tablet | 250 mg; 500 mg | Lamisil, Terbicip, Sebifin, Zimig | Check liver
+Fungal infection | Fluconazole | tablet | 50 mg; 100 mg; 150 mg; 200 mg; 300 mg; 400 mg | Forcan, Zocon, Syscan, Flucos | Check interactions. Avoid in pregnancy
+Fungal infection | Fluconazole | capsule | 150 mg | Zocon | Check interactions. Avoid in pregnancy
+Fungal infection | Griseofulvin | tablet | 125 mg; 250 mg; 375 mg; 500 mg | Grisovin FP | Not in pregnancy
+Fungal infection | Voriconazole | tablet | 50 mg; 200 mg | Vfend, Voritek | Check liver and interactions
+
+## Bacterial skin infections
+Bacterial infection | Mupirocin | ointment | 2% | T-Bact, Bactroban, Mupinase |
+Bacterial infection | Mupirocin | cream | 2% | T-Bact |
+Bacterial infection | Fusidic acid | cream | 2% | Fucidin, Fusiwal |
+Bacterial infection | Sodium fusidate | ointment | 2% | Fucidin |
+Bacterial infection | Ozenoxacin | cream | 1% |  |
+Bacterial infection | Framycetin | cream | 1% | Soframycin |
+Bacterial infection | Neomycin + Polymyxin B + Bacitracin | ointment | 3400 IU + 5000 IU + 400 IU | Neosporin |
+Bacterial infection | Neomycin + Polymyxin B + Bacitracin | dusting powder | 3400 IU + 5000 IU + 400 IU | Neosporin |
+Bacterial infection | Silver sulfadiazine | cream | 1% | Silverex, Burnheal |
+Bacterial infection | Silver nitrate | gel | 0.2% | Silverex Ionic, Megaheal |
+Bacterial infection | Povidone iodine | ointment | 5%; 10% | Betadine, Wokadine |
+Bacterial infection | Povidone iodine | solution | 5%; 10% | Betadine |
+Bacterial infection | Povidone iodine | surgical scrub | 7.5% | Betadine |
+Bacterial infection | Chlorhexidine | solution | 2%; 4% |  |
+Bacterial infection | Potassium permanganate | soak | 1 in 10,000 |  | For soaking only, not to swallow
+Bacterial infection | Amoxicillin + Clavulanic acid | tablet | 375 mg; 625 mg; 1000 mg | Augmentin, Clavam, Moxikind-CV | Ask about penicillin allergy
+Bacterial infection | Amoxicillin + Clavulanic acid | oral suspension | 228.5 mg/5 ml; 457 mg/5 ml | Augmentin Duo, Clavam | Ask about penicillin allergy
+Bacterial infection | Amoxicillin | capsule | 250 mg; 500 mg | Mox, Novamox | Ask about penicillin allergy
+Bacterial infection | Cloxacillin | capsule | 250 mg; 500 mg |  | Ask about penicillin allergy
+Bacterial infection | Cephalexin | capsule | 250 mg; 500 mg | Phexin, Sporidex | Ask about penicillin allergy
+Bacterial infection | Cefadroxil | tablet | 250 mg; 500 mg | Droxyl, Cefadrox | Ask about penicillin allergy
+Bacterial infection | Cefuroxime | tablet | 250 mg; 500 mg | Ceftum, Zocef | Ask about penicillin allergy
+Bacterial infection | Cefixime | tablet | 100 mg; 200 mg | Taxim-O, Zifi | Ask about penicillin allergy
+Bacterial infection | Cefpodoxime | tablet | 100 mg; 200 mg | Cepodem, Monocef-O | Ask about penicillin allergy
+Bacterial infection | Clindamycin | capsule | 150 mg; 300 mg | Dalacin C, Dalcap |
+Bacterial infection | Linezolid | tablet | 600 mg | Lizolid, Linospan |
+Bacterial infection | Erythromycin | tablet | 250 mg; 500 mg | Althrocin, Erythrocin |
+Bacterial infection | Roxithromycin | tablet | 150 mg; 300 mg | Roxid |
+Bacterial infection | Clarithromycin | tablet | 250 mg; 500 mg | Claribid, Crixan |
+Bacterial infection | Faropenem | tablet | 200 mg; 300 mg | Farobact |
+Bacterial infection | Trimethoprim + Sulfamethoxazole | tablet | 80 mg + 400 mg; 160 mg + 800 mg | Septran, Bactrim | Ask about sulfa allergy
+Bacterial infection | Levofloxacin | tablet | 250 mg; 500 mg; 750 mg | Levoflox, Loxof |
+Bacterial infection | Ciprofloxacin | tablet | 250 mg; 500 mg | Ciplox, Cifran |
+
+## Viral
+Viral infection | Aciclovir | cream | 5% | Zovirax, Acivir, Herpex |
+Viral infection | Aciclovir | tablet | 200 mg; 400 mg; 800 mg | Zovirax, Acivir, Herpex |
+Viral infection | Valaciclovir | tablet | 500 mg; 1000 mg | Valcivir, Zimivir, Valtrex |
+Viral infection | Famciclovir | tablet | 250 mg; 500 mg | Famtrex, Virovir |
+
+## Warts, corns
+Warts and corns | Salicylic acid + Lactic acid | paint | 16.7% + 16.7% | Duofilm, Salactin |
+Warts and corns | Imiquimod | cream | 5% | Imiquad, Nilwart |
+Warts and corns | Podophyllotoxin | solution | 0.5% |  | Not in pregnancy
+Warts and corns | Podophyllin resin | solution | 20%; 25% | Podowart | Applied by the doctor. Not in pregnancy
+Warts and corns | Fluorouracil | cream | 1%; 5% | Flonida | Not in pregnancy
+Warts and corns | Potassium hydroxide | solution | 5%; 10% |  |
+Warts and corns | Trichloroacetic acid | solution | 30%; 50%; 80% |  | Applied by the doctor
+
+## Scabies and lice
+Scabies and lice | Permethrin | cream | 5% | Permite, Scabper, Elimite |
+Scabies and lice | Permethrin | lotion | 1%; 5% | Permite, Perlice |
+Scabies and lice | Ivermectin | tablet | 3 mg; 6 mg; 12 mg | Ivermectol, Iverheal, Ivecop | Avoid in pregnancy and under 15 kg
+Scabies and lice | Ivermectin | lotion | 0.5% |  |
+Scabies and lice | Benzyl benzoate | lotion | 25% | Ascabiol |
+Scabies and lice | Crotamiton | cream | 10% | Eurax, Crotorax |
+Scabies and lice | Sulphur | ointment | 5%; 10% |  |
+Scabies and lice | Gamma benzene hexachloride | lotion | 1% | Gab | Not in children, pregnancy or epilepsy
+Scabies and lice | Albendazole | tablet | 400 mg | Zentel, Bandy | Avoid in pregnancy
+
+## Itching and allergy
+Itching and allergy | Cetirizine | tablet | 5 mg; 10 mg | Cetzine, Okacet, Alerid | May cause sleepiness
+Itching and allergy | Cetirizine | syrup | 5 mg/5 ml | Cetzine, Alerid | May cause sleepiness
+Itching and allergy | Levocetirizine | tablet | 5 mg; 10 mg | Levocet, Xyzal, Teczine, Vozet | May cause sleepiness
+Itching and allergy | Levocetirizine | syrup | 2.5 mg/5 ml | Levocet, Teczine | May cause sleepiness
+Itching and allergy | Levocetirizine + Montelukast | tablet | 5 mg + 10 mg | Montair-LC, Montek-LC, Levocet-M | May cause sleepiness
+Itching and allergy | Fexofenadine | tablet | 30 mg; 120 mg; 180 mg | Allegra, Fexova |
+Itching and allergy | Fexofenadine | oral suspension | 30 mg/5 ml | Allegra |
+Itching and allergy | Loratadine | tablet | 10 mg | Lorfast |
+Itching and allergy | Desloratadine | tablet | 5 mg | Deslor |
+Itching and allergy | Ebastine | tablet | 10 mg; 20 mg | Ebast |
+Itching and allergy | Bilastine | tablet | 20 mg | Bilasure, Bilaxten | Empty stomach
+Itching and allergy | Rupatadine | tablet | 10 mg | Rupahist, Rupanex |
+Itching and allergy | Olopatadine | tablet | 5 mg |  | May cause sleepiness
+Itching and allergy | Bepotastine | tablet | 10 mg | Talion |
+Itching and allergy | Hydroxyzine | tablet | 10 mg; 25 mg | Atarax | Causes sleepiness
+Itching and allergy | Hydroxyzine | syrup | 10 mg/5 ml | Atarax | Causes sleepiness
+Itching and allergy | Chlorpheniramine | tablet | 4 mg | Cadistin | Causes sleepiness
+Itching and allergy | Pheniramine | tablet | 25 mg; 50 mg | Avil | Causes sleepiness
+Itching and allergy | Cyproheptadine | tablet | 4 mg | Practin, Ciplactin | Causes sleepiness
+Itching and allergy | Doxepin | capsule | 10 mg; 25 mg | Doxin, Spectra | Causes sleepiness
+Itching and allergy | Doxepin | cream | 5% |  | May cause sleepiness
+Itching and allergy | Montelukast | tablet | 4 mg; 5 mg; 10 mg | Montair, Singulair |
+Itching and allergy | Famotidine | tablet | 20 mg; 40 mg | Famocid |
+Itching and allergy | Omalizumab | injection | 150 mg | Xolair | Given under supervision
+Itching and allergy | Calamine | lotion | IP | Lacto Calamine |
+Itching and allergy | Pramoxine + Calamine | lotion | 1% + 8% |  |
+Itching and allergy | Gabapentin | capsule | 100 mg; 300 mg | Gabapin, Neurontin | Causes sleepiness
+Itching and allergy | Pregabalin | capsule | 50 mg; 75 mg; 150 mg | Lyrica, Pregalin | Causes sleepiness
+
+## Hair and scalp
+Hair and scalp | Minoxidil | scalp solution | 2%; 5%; 10% | Tugain, Mintop, Morr, Hair4U | Avoid in pregnancy
+Hair and scalp | Minoxidil | foam | 5% | Tugain | Avoid in pregnancy
+Hair and scalp | Minoxidil | tablet | 2.5 mg; 5 mg; 10 mg | Loniten | Check blood pressure and heart. Avoid in pregnancy
+Hair and scalp | Minoxidil + Finasteride | scalp solution | 5% + 0.1% | Morr-F, Mintop-F | Men only. Must not be handled in pregnancy
+Hair and scalp | Finasteride | tablet | 1 mg | Finpecia, Finax, Fincar 1 | Men only. Must not be handled in pregnancy
+Hair and scalp | Dutasteride | capsule | 0.5 mg | Dutas, Duprost, Avodart | Men only. Must not be handled in pregnancy
+Hair and scalp | Redensyl + Capixyl + Procapil | hair serum | as labelled |  |
+Hair and scalp | Bimatoprost | eyelash solution | 0.03% | Careprost |
+Hair and scalp | Ketoconazole | shampoo | 1%; 2% | Nizral, Ketomac, Scalpe, KZ |
+Hair and scalp | Ketoconazole + Zinc pyrithione | shampoo | 2% + 1% | Scalpe Plus, Ketomac-Z |
+Hair and scalp | Ciclopirox + Zinc pyrithione | shampoo | 1% + 1% |  |
+Hair and scalp | Coal tar | shampoo | 1%; 4% |  |
+Hair and scalp | Salicylic acid | scalp lotion | 3% |  |
+Hair and scalp | Piroctone olamine | shampoo | 0.5%; 1% |  |
+Hair and scalp | Eflornithine | cream | 11.5%; 13.9% | Eflora | Avoid in pregnancy
+Hair and scalp | Biotin | tablet | 5 mg; 10 mg | | Stop before blood tests
+
+## Vitiligo
+Vitiligo | Methoxsalen | lotion | 0.75%; 1% | Melanocyl | Can burn skin. Only with supervised sun or light
+Vitiligo | Trioxsalen | tablet | 5 mg; 25 mg | Neosoralen | Only with supervised sun or light
+Vitiligo | Human placental extract | gel | 0.1 g/g | Placentrex |
+Vitiligo | Decapeptide (bFGF) | lotion | as labelled | Melgain |
+
+## Sweating
+Sweating | Aluminium chloride hexahydrate | solution | 20% |  |
+Sweating | Glycopyrrolate | tablet | 1 mg; 2 mg |  |
+Sweating | Oxybutynin | tablet | 2.5 mg; 5 mg | Oxyspas |
+
+## Moisturisers and barrier care
+Moisturiser | Urea | cream | 5%; 10%; 20%; 40% | Cotaryl |
+Moisturiser | Urea + Lactic acid | cream | 10% + 5%; 12% + 6% | Cotaryl |
+Moisturiser | Ammonium lactate | lotion | 12% |  |
+Moisturiser | Salicylic acid | ointment | 3%; 6%; 12% | Salicylix SF |
+Moisturiser | White soft paraffin + Light liquid paraffin | cream | 13.2% + 10.2% | Moisturex Soft, Venusia, Emolene |
+Moisturiser | White soft paraffin | ointment | 100% | Vaseline |
+Moisturiser | Liquid paraffin | lotion | as labelled |  |
+Moisturiser | Ceramide moisturiser | cream | as labelled | CeraVe, Cetaphil Restoraderm, Atoderm |
+Moisturiser | Ceramide moisturiser | lotion | as labelled | CeraVe, Cetaphil |
+Moisturiser | Colloidal oatmeal | cream | 1% | Aveeno |
+Moisturiser | Glycerin | lotion | as labelled |  |
+Moisturiser | Zinc oxide | cream | 10%; 20%; 25% | Siloderm, Zinderm |
+Moisturiser | Dimethicone | cream | as labelled |  |
+Moisturiser | Gentle cleanser | lotion | as labelled | Cetaphil |
+Moisturiser | Petroleum lip balm | balm | as labelled |  |
+
+## Sunscreen
+Sunscreen | Sunscreen SPF 30 | cream | SPF 30 |  |
+Sunscreen | Sunscreen SPF 50 | gel | SPF 50; SPF 50+ | La Shield, Photostable, Suncros, UV Doux |
+Sunscreen | Sunscreen SPF 50 | lotion | SPF 50; SPF 50+ | Suncros, Sunstop |
+Sunscreen | Mineral sunscreen (Zinc oxide + Titanium dioxide) | cream | SPF 30; SPF 50 |  |
+
+## Scars
+Scars | Silicone | gel | as labelled | Dermatix, Kelo-cote |
+Scars | Silicone | sheet | as labelled |  |
+Scars | Heparin + Allantoin + Onion extract | gel | as labelled | Contractubex, Hexilak |
+Scars | Triamcinolone acetonide | injection | 10 mg/ml; 40 mg/ml | Kenacort, Tricort | Injected by the doctor
+
+## Steroids by mouth and injection
+Oral steroid | Prednisolone | tablet | 5 mg; 10 mg; 20 mg; 40 mg | Omnacortil, Wysolone | Don't stop suddenly. Check sugar and BP
+Oral steroid | Methylprednisolone | tablet | 4 mg; 8 mg; 16 mg | Medrol, Ivepred | Don't stop suddenly. Check sugar and BP
+Oral steroid | Deflazacort | tablet | 6 mg; 12 mg; 18 mg; 24 mg; 30 mg | Defcort, Defza | Don't stop suddenly. Check sugar and BP
+Oral steroid | Betamethasone | tablet | 0.5 mg; 1 mg | Betnesol, Betnelan | Don't stop suddenly. Check sugar and BP
+Oral steroid | Dexamethasone | tablet | 0.5 mg; 4 mg | Dexona, Decdan | Don't stop suddenly. Check sugar and BP
+Oral steroid | Triamcinolone acetonide (into muscle) | injection | 40 mg/ml | Kenacort | Injected by the doctor
+
+## Autoimmune, blistering, leprosy
+Autoimmune | Azathioprine | tablet | 25 mg; 50 mg | Imuran, Azoran | Blood tests needed
+Autoimmune | Mycophenolate mofetil | tablet | 250 mg; 500 mg | Cellcept, Mycept | Not in pregnancy. Blood tests needed
+Autoimmune | Hydroxychloroquine | tablet | 200 mg; 300 mg; 400 mg | HCQS, Plaquenil | Yearly eye check
+Autoimmune | Cyclophosphamide | tablet | 50 mg | Endoxan | Not in pregnancy. Blood tests needed
+Autoimmune | Dapsone | tablet | 25 mg; 50 mg; 100 mg |  | Check G6PD first
+Autoimmune | Colchicine | tablet | 0.5 mg | Zycolchin, Goutnil |
+Autoimmune | Thalidomide | capsule | 50 mg; 100 mg |  | NEVER in pregnancy. Contraception needed
+Autoimmune | Rituximab | injection | 100 mg; 500 mg | Reditux, Mabthera | Screen for TB and hepatitis B
+Autoimmune | Pentoxifylline | tablet | 400 mg | Trental |
+Autoimmune | Nicotinamide | tablet | 250 mg; 500 mg |  |
+Autoimmune | Sulfasalazine | tablet | 500 mg; 1000 mg | Saaz | Ask about sulfa allergy
+Leprosy | Rifampicin | capsule | 150 mg; 300 mg; 450 mg; 600 mg | R-Cin | Turns urine orange. Check interactions
+Leprosy | Clofazimine | capsule | 50 mg; 100 mg |  | Can darken skin
+
+## Vitamins and minerals
+Vitamins | Vitamin D3 (Cholecalciferol) | capsule | 60,000 IU | Uprise-D3, D-Rise | Usually once a week
+Vitamins | Vitamin D3 (Cholecalciferol) | tablet | 1,000 IU; 2,000 IU; 60,000 IU |  |
+Vitamins | Vitamin D3 (Cholecalciferol) | sachet | 60,000 IU | Calcirol | Usually once a week
+Vitamins | Vitamin E | capsule | 200 mg; 400 mg | Evion |
+Vitamins | Vitamin C | tablet | 500 mg | Limcee, Celin |
+Vitamins | Vitamin B complex | tablet | as labelled | Becosules, Neurobion Forte |
+Vitamins | Folic acid | tablet | 1 mg; 5 mg | Folvite |
+Vitamins | Iron (Ferrous ascorbate) + Folic acid | tablet | 100 mg + 1.5 mg | Orofer XT |
+Vitamins | Methylcobalamin | tablet | 500 mcg; 1500 mcg | Methycobal, Nurokind |
+Vitamins | Calcium + Vitamin D3 | tablet | 500 mg + 250 IU | Shelcal |
+Vitamins | Zinc sulphate | tablet | 20 mg; 50 mg |  |
+Vitamins | Vitamin A | capsule | 25,000 IU; 50,000 IU | Aquasol A | Not in pregnancy
+
+## Pain, stomach, local numbing
+Pain and stomach | Paracetamol | tablet | 500 mg; 650 mg | Crocin, Dolo 650, Calpol |
+Pain and stomach | Ibuprofen | tablet | 200 mg; 400 mg; 600 mg | Brufen | After food
+Pain and stomach | Aceclofenac | tablet | 100 mg | Zerodol, Hifenac | After food
+Pain and stomach | Aceclofenac + Paracetamol | tablet | 100 mg + 325 mg | Zerodol-P, Hifenac-P | After food
+Pain and stomach | Pantoprazole | tablet | 20 mg; 40 mg | Pan, Pantocid | Before breakfast
+Pain and stomach | Omeprazole | capsule | 20 mg; 40 mg | Omez | Before breakfast
+Pain and stomach | Lignocaine + Prilocaine | cream | 2.5% + 2.5% | Prilox, Asthesia |
+Pain and stomach | Lignocaine | gel | 2% | Xylocaine |
+Pain and stomach | Benzydamine | mouthwash | 0.15% | Tantum |
+Pain and stomach | Heparin | gel | 200 IU/g | Thrombophob |
