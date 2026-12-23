@@ -1,5 +1,6 @@
 import { requireDoctor } from "@/lib/auth";
 import { db, must } from "@/lib/supabase/admin";
+import { IdentifyUser } from "@/components/Track";
 import { Shell, type NavItem } from "@/components/Shell";
 
 export const dynamic = "force-dynamic";
@@ -31,6 +32,7 @@ export default async function DoctorLayout({ children }: { children: React.React
       links={links}
       home="/doctor"
     >
+      <IdentifyUser id={v.userId} userType={staff ? "staff" : "doctor"} doctorId={v.doctorId} />
       {children}
     </Shell>
   );

@@ -54,7 +54,7 @@ export function DoctorPageView({ data }: { data: { doctor: PublicDoctor; types: 
 
         <aside className="w-full min-w-0 rounded-[24px] bg-white p-5 shadow-lift sm:p-7 lg:sticky lg:top-6 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mt-6">
           <BookingWidget
-            doctor={{ id: d.id, full_name: d.full_name, timezone: d.timezone, booking_window_days: d.booking_window_days }}
+            doctor={{ id: d.id, slug: d.slug, full_name: d.full_name, timezone: d.timezone, booking_window_days: d.booking_window_days }}
             types={types}
             platformName={env.platformName()}
           />

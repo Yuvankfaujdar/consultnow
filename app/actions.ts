@@ -14,6 +14,7 @@ import { db, must } from "@/lib/supabase/admin";
 import { env } from "@/lib/env";
 import { formatINR, percentToBps, rupeesToPaise } from "@/lib/money";
 import { recordPayout } from "@/lib/payouts";
+import { track, trackUserCreated } from "@/lib/analytics";
 import { zoned } from "@/lib/slots";
 import * as booking from "@/lib/booking";
 import * as gcal from "@/lib/google";
@@ -69,7 +70,7 @@ export async function saveDoctor(_: ActionResult, fd: FormData): Promise<ActionR
   let createdId: string | null = null;
   let setupNotes: SetupNote[] = [];
   const res = await run(async () => {
-    await requireAdmin();
+    const v = await requireAdmin();
     const id = s(fd, "id");
     const fullName = s(fd, "full_name");
     const row = {
@@ -117,6 +118,7 @@ export async function saveDoctor(_: ActionResult, fd: FormData): Promise<ActionR
     }
     if (!id) {
       createdId = r.data.id;
+      track("Doctor Created", v.userId, { doctor_id: r.data.id });
       setupNotes = await finishNewDoctor(r.data.id, fd);
     }
     revalidateDoctor(r.data.id);
@@ -210,7 +212,7 @@ async function finishNewDoctor(doctorId: string, fd: FormData): Promise<SetupNot
  */
 export async function setDoctorActive(_: ActionResult, fd: FormData): Promise<ActionResult> {
   return run(async () => {
-    await requireAdmin();
+    const v = await requireAdmin();
     const id = s(fd, "doctor_id");
     const activate = s(fd, "activate") === "1";
     must(
@@ -219,6 +221,7 @@ export async function setDoctorActive(_: ActionResult, fd: FormData): Promise<Ac
         .update(activate ? { deactivated_at: null, is_active: true } : { deactivated_at: new Date().toISOString(), is_active: false })
         .eq("id", id),
     );
+    track("Doctor Status Changed", v.userId, { doctor_id: id, active: activate });
     revalidateDoctor(id);
     revalidatePath("/admin/doctors");
     revalidatePath("/admin");
@@ -269,7 +272,9 @@ async function sendDoctorInvite(doctor: { id: string; email: string }) {
     const r = await db().auth.resetPasswordForEmail(doctor.email, { redirectTo });
     if (r.error) throw new Error(r.error.message);
   }
+  const known = must(await db().from("doctor_users").select("user_id").eq("user_id", userId!).maybeSingle());
   must(await db().from("doctor_users").upsert({ user_id: userId!, doctor_id: doctor.id, role: "owner", email: doctor.email }));
+  if (!known) trackUserCreated(userId!, "doctor", doctor.id);
   return `Login invite emailed to ${doctor.email}`;
 }
 
@@ -312,8 +317,9 @@ export async function setTemporaryPassword(_: ActionResult, fd: FormData): Promi
       userId = r.data.user.id;
     }
     // One login belongs to one doctor.
-    must(await db().from("doctor_users").delete().eq("user_id", userId));
+    const known = must(await db().from("doctor_users").delete().eq("user_id", userId).select("user_id")).length > 0;
     must(await db().from("doctor_users").insert({ user_id: userId, doctor_id: doctor.id, role: "owner", email }));
+    if (!known) trackUserCreated(userId, "doctor", doctor.id);
     revalidatePath(`/admin/doctors/${doctor.id}`);
     return `Login ready. The doctor signs in at ${env.appUrl()}/login with ${email} and this temporary password, then chooses their own.`;
   });
@@ -326,7 +332,7 @@ export async function setTemporaryPassword(_: ActionResult, fd: FormData): Promi
 export async function saveConsultationType(_: ActionResult, fd: FormData): Promise<ActionResult> {
   return run(async () => {
     const doctorId = s(fd, "doctor_id");
-    await assertCanManageDoctor(doctorId);
+    const v = await assertCanManageDoctor(doctorId);
     const id = s(fd, "id");
     const mode = s(fd, "pricing_mode") as "slot" | "per_minute";
     const row = {
@@ -350,6 +356,7 @@ export async function saveConsultationType(_: ActionResult, fd: FormData): Promi
       ? await db().from("consultation_types").update(row).eq("id", id).eq("doctor_id", doctorId)
       : await db().from("consultation_types").insert(row);
     if (r.error) throw new Error(r.error.message.includes("check") ? "Please check the numbers (durations 1–240 min, max ≥ min)" : r.error.message);
+    track("Consultation Type Saved", v.userId, { doctor_id: doctorId, pricing_mode: mode, is_new: !id });
     revalidateDoctor(doctorId);
   });
 }
@@ -420,10 +427,11 @@ async function savePhoto(fd: FormData, doctorId: string | null): Promise<string 
 export async function saveAvailability(_: ActionResult, fd: FormData): Promise<ActionResult> {
   return run(async () => {
     const doctorId = s(fd, "doctor_id");
-    await assertCanManageDoctor(doctorId);
+    const v = await assertCanManageDoctor(doctorId);
     const rows = weeklyRows(doctorId, fd);
     must(await db().from("availability_rules").delete().eq("doctor_id", doctorId));
     if (rows.length) must(await db().from("availability_rules").insert(rows));
+    track("Availability Saved", v.userId, { doctor_id: doctorId });
     revalidateDoctor(doctorId);
     return "Weekly hours saved";
   });
@@ -432,7 +440,7 @@ export async function saveAvailability(_: ActionResult, fd: FormData): Promise<A
 export async function addTimeOff(_: ActionResult, fd: FormData): Promise<ActionResult> {
   return run(async () => {
     const doctorId = s(fd, "doctor_id");
-    await assertCanManageDoctor(doctorId);
+    const v = await assertCanManageDoctor(doctorId);
     const tz = must(await db().from("doctors").select("timezone").eq("id", doctorId).single()).timezone as string;
     const from = s(fd, "from_date");
     const to = s(fd, "to_date") || from;
@@ -448,6 +456,7 @@ export async function addTimeOff(_: ActionResult, fd: FormData): Promise<ActionR
         reason: s(fd, "reason"),
       }),
     );
+    track("Time Off Added", v.userId, { doctor_id: doctorId });
     revalidateDoctor(doctorId);
     return "Time off added. Existing bookings in this period are not cancelled automatically.";
   });
@@ -483,10 +492,11 @@ function revalidateBooking(id: string) {
 
 export async function saveNotes(_: ActionResult, fd: FormData): Promise<ActionResult> {
   return run(async () => {
-    const { b } = await loadBookingFor(fd, true);
+    const { b, viewer } = await loadBookingFor(fd, true);
     must(
       await db().from("bookings").update({ doctor_notes: s(fd, "doctor_notes"), prescription: s(fd, "prescription") }).eq("id", b.id),
     );
+    track("Notes Saved", viewer.userId, { doctor_id: b.doctor_id, has_prescription: Boolean(s(fd, "prescription")) });
     revalidateBooking(b.id);
     return "Notes saved";
   });
@@ -546,7 +556,7 @@ export async function retrySetupAction(_: ActionResult, fd: FormData): Promise<A
 
 export async function recordPayoutAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
   return run(async () => {
-    await requireAdmin();
+    const v = await requireAdmin();
     const ids = s(fd, "booking_ids").split(",").map((x) => x.trim()).filter(Boolean);
     const method = s(fd, "method") || "bank";
     if (!["upi", "bank", "cash", "other"].includes(method)) throw new Error("Pick how you paid");
@@ -560,6 +570,7 @@ export async function recordPayoutAction(_: ActionResult, fd: FormData): Promise
       paidOn,
       note: s(fd, "note"),
     });
+    track("Payout Recorded", v.userId, { doctor_id: s(fd, "doctor_id"), amount: p.amount_paise / 100, consultations: p.booking_count, method });
     revalidatePath("/admin/payouts");
     revalidatePath("/admin");
     revalidatePath("/doctor");
@@ -656,6 +667,7 @@ export async function addStaff(_: ActionResult, fd: FormData): Promise<ActionRes
     if (!name) throw new Error("Add the staff member's name");
     const { userId, emailed } = await createTeamLogin(email, String(fd.get("temp_password") ?? "").trim(), v.kind === "admin");
     must(await db().from("doctor_users").insert({ user_id: userId, doctor_id: doctorId, role: "staff", full_name: name, email, added_by: v.userId }));
+    trackUserCreated(userId, "staff", doctorId);
     revalidatePath("/doctor/staff");
     revalidatePath(`/admin/doctors/${doctorId}`);
     return addedMessage(name, email, emailed);
@@ -686,6 +698,7 @@ export async function addAdminMember(_: ActionResult, fd: FormData): Promise<Act
     if (!name) throw new Error("Add the member's name");
     const { userId, emailed } = await createTeamLogin(email, String(fd.get("temp_password") ?? "").trim(), true);
     must(await db().from("admin_users").insert({ user_id: userId, email, full_name: name, added_by: v.userId }));
+    trackUserCreated(userId, "admin");
     revalidatePath("/admin/team");
     return addedMessage(name, email, emailed);
   });

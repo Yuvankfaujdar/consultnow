@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { browserClient } from "@/lib/supabase/browser";
 import { Spinner } from "@/components/Spinner";
 import { startNavProgress } from "@/components/NavProgress";
+import { forgetUser, identify, track } from "@/lib/track";
 
 export function LoginForm() {
   const router = useRouter();
@@ -16,15 +17,19 @@ export function LoginForm() {
     params.get("error") === "not-allowed" ? { error: "This account has no access yet. Ask the admin to send you an invite." } : params.get("error") ? { error: params.get("error")! } : null,
   );
 
+  useEffect(forgetUser, []); // signing out lands here
+
   async function signIn(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     setMsg(null);
-    const { error } = await browserClient().auth.signInWithPassword({ email, password });
+    const { data, error } = await browserClient().auth.signInWithPassword({ email, password });
     if (error) {
       setBusy(false);
       return setMsg({ error: error.message });
     }
+    identify(data.user.id);
+    track("Signed In");
     // Stay in the "Signing in…" state until the dashboard has loaded.
     setMsg({ ok: "Signed in. Opening your dashboard…" });
     startNavProgress();

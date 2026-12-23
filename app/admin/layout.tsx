@@ -1,4 +1,5 @@
 import { requireAdmin } from "@/lib/auth";
+import { IdentifyUser } from "@/components/Track";
 import { Shell, type NavItem } from "@/components/Shell";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +17,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const v = await requireAdmin();
   return (
     <Shell who={v.email} sub={v.isOwner ? "Main admin" : "Admin team"} links={links} home="/admin">
+      <IdentifyUser id={v.userId} userType="admin" />
       {children}
     </Shell>
   );

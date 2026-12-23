@@ -8,6 +8,7 @@ import { PayLinkButton } from "./PayLinkButton";
 import { checkoutForLink } from "@/lib/booking";
 import { Icon } from "@/components/icons";
 import { Spinner } from "@/components/Spinner";
+import { TrackBookingStatus, VideoCallLink } from "@/components/Track";
 import { Avatar } from "@/components/ui";
 import type { Booking } from "@/lib/types";
 
@@ -55,6 +56,7 @@ export default async function BookingStatus({ params }: { params: Promise<{ toke
   return (
     <div className="min-h-screen px-5 py-12">
       {b.status === "pending_payment" && !checkout && <Refresher />}
+      <TrackBookingStatus status={b.status} />
       <div className="mx-auto flex max-w-md flex-col gap-6">
         <div className="flex flex-col items-center gap-3.5 text-center">
           <div className={`grid h-16 w-16 place-items-center rounded-full text-white ${circle}`}>
@@ -85,9 +87,9 @@ export default async function BookingStatus({ params }: { params: Promise<{ toke
         {b.status === "confirmed" && (
           b.meet_link ? (
             <div className="flex flex-col gap-2.5">
-              <a href={b.meet_link} target="_blank" rel="noreferrer" className={`${joinOpen ? "btn-primary" : "btn-outline"} w-full rounded-[14px] py-4 text-base`}>
+              <VideoCallLink href={b.meet_link} target="_blank" rel="noreferrer" className={`${joinOpen ? "btn-primary" : "btn-outline"} w-full rounded-[14px] py-4 text-base`}>
                 <Icon.video /> Join video call
-              </a>
+              </VideoCallLink>
               <p className="text-center text-[13px] text-slate-500">
                 {joinOpen ? "Your doctor will join at the booked time." : "The call opens 15 minutes before your time. The link is also in your email."}
               </p>

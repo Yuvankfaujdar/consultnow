@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Spinner } from "@/components/Spinner";
+import { paymentErrorCode, track } from "@/lib/track";
 
 type Checkout = { key: string; orderId: string; amount: number; name: string; description: string; prefill: Record<string, string> };
 
@@ -26,8 +27,10 @@ export function PayLinkButton({ checkout, label }: { checkout: Checkout; label: 
   async function pay() {
     setErr("");
     setBusy(true);
+    const paying = { amount: checkout.amount / 100, via: "clinic_link" };
     if (!(await loadRazorpay()) || !window.Razorpay) {
       setBusy(false);
+      track("Booking Error Shown", { stage: "payment_window" });
       return setErr("Couldn't load the payment window. Check your connection.");
     }
     const rzp = new window.Razorpay({
@@ -43,9 +46,13 @@ export function PayLinkButton({ checkout, label }: { checkout: Checkout; label: 
         await fetch("/api/public/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(r) }).catch(() => null);
         router.refresh();
       },
-      modal: { ondismiss: () => setBusy(false) },
+      modal: { ondismiss: () => { track("Payment Dismissed", paying); setBusy(false); } },
     });
-    rzp.on("payment.failed", () => setErr("Payment failed. You can try again with another method."));
+    rzp.on("payment.failed", (r) => {
+      track("Payment Failed", { ...paying, error_code: paymentErrorCode(r) });
+      setErr("Payment failed. You can try again with another method.");
+    });
+    track("Payment Opened", paying);
     rzp.open();
   }
 

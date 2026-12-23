@@ -9,9 +9,10 @@ import { minuteOptions, quote, describePrice, type ConsultationType } from "@/li
 import { PatientPhotos, type PatientPhoto } from "@/components/PatientPhotos";
 import { Spinner } from "@/components/Spinner";
 import { startNavProgress } from "@/components/NavProgress";
+import { anonymousId, paymentErrorCode, track } from "@/lib/track";
 
 type Props = {
-  doctor: { id: string; full_name: string; timezone: string; booking_window_days: number };
+  doctor: { id: string; slug: string; full_name: string; timezone: string; booking_window_days: number };
   types: ConsultationType[];
   platformName: string;
 };
@@ -104,6 +105,10 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
     setStep(next);
   }
 
+  useEffect(() => {
+    track("Doctor Page Viewed", { doctor_id: doctor.id, doctor_slug: doctor.slug, consultation_count: types.length });
+  }, [doctor.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Each step opens at the top of the booking card, below the doctor's details.
   useEffect(() => {
     const card = rootRef.current?.parentElement;
@@ -128,6 +133,7 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
         if (cancelled) return;
         if (j.error) setLoadErr(j.error);
         setSlots(j.slots ?? []);
+        if (!j.error && !j.slots?.length) track("No Slots Shown", { doctor_id: doctor.id, days_ahead: days.indexOf(date) });
       })
       .catch(() => !cancelled && setLoadErr("Couldn't load times. Check your connection."));
     return () => {
@@ -137,6 +143,23 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
 
   if (!type) return <p className="text-sm text-slate-500">Online consultations are not open yet.</p>;
   const price = quote(type, minutes);
+
+  function pickType(t: ConsultationType) {
+    if (t.id !== typeId) track("Consultation Selected", { doctor_id: doctor.id, consultation_type_id: t.id, pricing_mode: t.pricing_mode });
+    setTypeId(t.id);
+    setStep("time");
+  }
+
+  function pickSlot(x: string) {
+    setSlot(x);
+    track("Slot Selected", {
+      doctor_id: doctor.id,
+      days_ahead: days.indexOf(date),
+      time_of_day: activePeriod.toLowerCase(),
+      minutes: price.minutes,
+      amount: price.amountPaise / 100,
+    });
+  }
 
   /** Holds the slot, or picks up the hold from an earlier tap on Pay. */
   async function holdSlot(details: { typeId: string; startsAt: string } & Record<string, unknown>): Promise<Held> {
@@ -149,7 +172,7 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
     const res = await fetch("/api/public/book", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...details, replaces: h?.token }),
+      body: JSON.stringify({ ...details, replaces: h?.token, deviceId: await anonymousId() }),
     });
     const j = await res.json();
     if (!res.ok) throw new Error(j.error ?? "Could not book");
@@ -177,6 +200,8 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
     setErr("");
     setBusyLabel("Holding your slot…");
     setBusy(true);
+    let stage = "hold";
+    const paying = { doctor_id: doctor.id, amount: price.amountPaise / 100, via: "booking_page" };
     try {
       const h = await holdSlot({
         doctorId: doctor.id,
@@ -194,6 +219,7 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
         consent: true, // agreed by tapping Pay, as the line under it says
       });
       if (photos.length || sentPhotos.current) {
+        stage = "photos";
         setBusyLabel("Adding your photos…");
         await sendPhotos(h.token);
       }
@@ -202,6 +228,7 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
         return router.push(`/b/${h.token}`);
       }
 
+      stage = "payment_window";
       if (!(await loadRazorpay()) || !window.Razorpay) throw new Error("Couldn't load the payment window. Check your connection.");
       setBusyLabel("Opening payment…");
       const c = h.checkout;
@@ -223,14 +250,20 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
         },
         modal: {
           ondismiss: () => {
+            track("Payment Dismissed", paying);
             setBusy(false);
             setErr("Payment was not completed. Your slot is held for 5 minutes. Tap Pay to try again.");
           },
         },
       });
-      rzp.on("payment.failed", () => setErr("Payment failed. You can try again with another method."));
+      rzp.on("payment.failed", (r) => {
+        track("Payment Failed", { ...paying, error_code: paymentErrorCode(r) });
+        setErr("Payment failed. You can try again with another method.");
+      });
+      track("Payment Opened", paying);
       rzp.open();
     } catch (e) {
+      track("Booking Error Shown", { doctor_id: doctor.id, stage });
       setErr((e as Error).message);
       setBusy(false);
     }
@@ -273,7 +306,7 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
                   type="button"
                   role="radio"
                   aria-checked={t.id === typeId}
-                  onClick={() => { setTypeId(t.id); setStep("time"); }}
+                  onClick={() => pickType(t)}
                   className={`rounded-[11px] px-2 py-2.5 text-sm font-semibold transition ${t.id === typeId ? "bg-white text-ink shadow-[0_1px_3px_rgba(0,0,0,0.12)]" : "text-slate-500"}`}
                 >
                   {t.name}
@@ -290,7 +323,7 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
                     type="button"
                     role="radio"
                     aria-checked={t.id === typeId}
-                    onClick={() => { setTypeId(t.id); setStep("time"); }}
+                    onClick={() => pickType(t)}
                     className={`flex items-start justify-between gap-3 rounded-[14px] border p-3.5 text-left transition ${t.id === typeId ? "border-brand-600 bg-brand-50 ring-1 ring-brand-600" : "border-slate-200 bg-white hover:border-slate-400"}`}
                   >
                     <span className="min-w-0">
@@ -371,7 +404,7 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
               </div>
               <div className={`no-scrollbar -mx-5 mt-3.5 grid auto-cols-[84px] grid-flow-col gap-2 overflow-x-auto px-5 pb-1 sm:-mx-7 sm:px-7 ${shown.length > 4 ? "grid-rows-2" : "grid-rows-1"}`}>
                 {shown.map((x) => (
-                  <button key={x} type="button" onClick={() => setSlot(x)} aria-pressed={x === slot}
+                  <button key={x} type="button" onClick={() => pickSlot(x)} aria-pressed={x === slot}
                     className={`h-12 rounded-xl border text-[15px] font-semibold ${x === slot ? chipOn : chipOff}`}>
                     {formatInTimeZone(new Date(x), tz, "h:mm")}
                   </button>
@@ -390,7 +423,7 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
                 {slot ? formatInTimeZone(new Date(slot), tz, "EEE d MMM · h:mm a") : `${type.name} · pick a time`}
               </div>
             </div>
-            <button type="button" className="btn-primary min-h-[52px] rounded-[14px] px-7 text-base" disabled={!slot} onClick={() => goTo("details")}>
+            <button type="button" className="btn-primary min-h-[52px] rounded-[14px] px-7 text-base" disabled={!slot} onClick={() => { goTo("details"); track("Details Step Viewed", { doctor_id: doctor.id, minutes: price.minutes, amount: price.amountPaise / 100 }); }}>
               {slot ? "Continue" : "Pick a time"}
             </button>
           </StickyBar>

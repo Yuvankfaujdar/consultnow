@@ -8,6 +8,7 @@ import { quote, type ConsultationType } from "@/lib/pricing";
 import { addDays, generateSlots, zoned, type Interval } from "@/lib/slots";
 import * as rzp from "@/lib/razorpay";
 import * as gcal from "@/lib/google";
+import { trackBooking, trackPatientCreated } from "@/lib/analytics";
 import type { Booking, Doctor, Patient } from "@/lib/types";
 
 const HOLD_MINUTES = 5;
@@ -128,6 +129,8 @@ export const bookingInput = z.object({
   consent: z.literal(true, { message: "Please accept the teleconsultation consent" }),
   /** Token of the patient's own unpaid booking that this one takes over from. */
   replaces: z.string().regex(/^[a-f0-9]{32}$/).optional(),
+  /** Anonymous analytics id of this browser. A bad value is dropped, never an error. */
+  deviceId: z.string().regex(/^[\w-]{8,64}$/).optional().catch(undefined),
 });
 export type BookingInput = z.infer<typeof bookingInput>;
 
@@ -145,13 +148,15 @@ async function findOrCreatePatient(doctorId: string, p: BookingInput["patient"])
   ) as Patient[];
   const match = sameEmail.find((x) => normName(x.full_name) === normName(p.fullName));
   if (match) return match;
-  return must(
+  const patient = must(
     await db()
       .from("patients")
       .insert({ doctor_id: doctorId, full_name: p.fullName, email: p.email, phone: normPhone(p.phone), age: p.age ?? null, gender: p.gender ?? null })
       .select("*")
       .single(),
   ) as Patient;
+  trackPatientCreated(patient.id, doctorId, "patient");
+  return patient;
 }
 
 async function rateLimit(key: string, max: number, windowSeconds: number) {
@@ -230,6 +235,7 @@ export async function createBooking(raw: unknown, meta: { ip: string }) {
     throw new Error(ins.error.message);
   }
   const booking = ins.data as Booking;
+  trackBooking("Booking Created", booking.id, {}, input.deviceId);
 
   if (free) {
     await confirmBooking(booking.id, null);
@@ -340,6 +346,8 @@ async function confirmBooking(bookingId: string, paymentId: string | null) {
     // Same payment seen again (verify + webhook, replays): nothing to do.
     return;
   }
+  // Only the call that changed the row gets here with data, so each booking counts once.
+  if (res.data?.length) trackBooking("Booking Confirmed", bookingId);
   if (!paymentId) await ensureMeeting(bookingId);
 }
 
@@ -470,6 +478,7 @@ export async function refundBooking(bookingId: string) {
         .update({ refund_status: "refunded", razorpay_refund_id: r.id, ...payoutAfterRefund })
         .eq("id", bookingId),
     );
+    trackBooking("Booking Refunded", bookingId);
   } catch (e) {
     // Already refunded by an earlier attempt whose response was lost?
     const p = await rzp.fetchPayment(paymentId).catch(() => null);
@@ -478,6 +487,7 @@ export async function refundBooking(bookingId: string) {
       .from("bookings")
       .update({ refund_status: done ? "refunded" : "failed", ...(done ? payoutAfterRefund : {}) })
       .eq("id", bookingId);
+    if (done) trackBooking("Booking Refunded", bookingId);
     if (!done) throw new Error(`Refund failed: ${(e as Error).message}. It will be retried daily.`);
   }
 }
@@ -487,7 +497,9 @@ export async function refundBooking(bookingId: string) {
 // ---------------------------------------------------------------------------
 
 export async function markCompleted(bookingId: string) {
-  must(await db().from("bookings").update({ status: "completed" }).eq("id", bookingId).eq("status", "confirmed"));
+  const done = must(await db().from("bookings").update({ status: "completed" }).eq("id", bookingId).eq("status", "confirmed").select("id, visit_status"));
+  // Visits finished in the clinic queue were already counted there.
+  if (done.length && done[0].visit_status !== "done") trackBooking("Consultation Completed", bookingId);
 }
 
 /**
@@ -514,7 +526,7 @@ export async function releasePayout(bookingId: string) {
     throw e;
   }
   must(await db().from("bookings").update({ payout_status: "released" }).eq("id", bookingId).eq("payout_status", "processing"));
-  must(await db().from("bookings").update({ status: "completed" }).eq("id", bookingId).eq("status", "confirmed"));
+  await markCompleted(bookingId);
 }
 
 export async function cancelBooking(bookingId: string, reason: string, refund: boolean) {
@@ -532,6 +544,7 @@ export async function cancelBooking(bookingId: string, reason: string, refund: b
   q = b.razorpay_payment_id ? q.eq("razorpay_payment_id", b.razorpay_payment_id) : q.is("razorpay_payment_id", null);
   const updated = must(await q.select("id"));
   if (!updated.length) throw new BusinessError("This booking just changed (a payment may have arrived). Reload the page and try again.");
+  trackBooking("Booking Cancelled", b.id, { refund_requested: refund && Boolean(b.razorpay_payment_id) });
 
   if (b.google_event_id && b.google_event_id !== "creating" && doctor.google_calendar_id) {
     await gcal.cancelConsultEvent(doctor.google_calendar_id, b.google_event_id).catch((e) => console.error("cancel event failed", e));
@@ -716,13 +729,15 @@ async function findOrCreatePatientByPhone(doctorId: string, p: StaffBookingInput
     if (Object.keys(patch).length) must(await db().from("patients").update(patch).eq("id", match.id));
     return { ...match, ...patch };
   }
-  return must(
+  const patient = must(
     await db()
       .from("patients")
       .insert({ doctor_id: doctorId, full_name: p.fullName, email: p.email, phone, age: p.age ?? null, gender: p.gender ?? null })
       .select("*")
       .single(),
   ) as Patient;
+  trackPatientCreated(patient.id, doctorId, "staff");
+  return patient;
 }
 
 /**
@@ -800,6 +815,8 @@ export async function createStaffBooking(doctorId: string, raw: unknown, created
     throw new Error(ins.error.message);
   }
   let booking = ins.data as Booking;
+  trackBooking("Booking Created", booking.id);
+  if (!viaRazorpay) trackBooking("Booking Confirmed", booking.id);
   await assignQueueTokens(doctor.id, startsAt, doctor.timezone);
 
   if (viaRazorpay) {
