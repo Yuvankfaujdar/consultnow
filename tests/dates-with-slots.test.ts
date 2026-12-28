@@ -19,6 +19,6 @@ describe("datesWithSlots", () => {
   });
 
   it("leaves out a day that is too soon to book", () => {
-    expect(datesWithSlots({ ...opts, now: new Date("2026-12-10T04:00:00Z") })).toEqual(["2026-12-17"]);
+    expect(datesWithSlots({ ...opts, now: new Date("2026-12-10T04:00:00Z") })).toEqual(["2026-12-17", "2026-12-24"]);
   });
 });
