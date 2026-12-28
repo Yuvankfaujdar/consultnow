@@ -82,6 +82,10 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
     return Array.from({ length: Math.min(doctor.booking_window_days + 1, 60) }, (_, i) => addDays(today, i));
   }, [tz, doctor.booking_window_days]);
   const [date, setDate] = useState(days[0]);
+  /** Dates with free times, for the consultation and length in `key`. */
+  const [open, setOpen] = useState<{ key: string; dates: string[] } | null>(null);
+  const openKey = `${typeId} ${minutes}`;
+  const openDates = open?.key === openKey ? open.dates : null;
   const [slots, setSlots] = useState<string[] | null>(null);
   const [slot, setSlot] = useState<string | null>(null);
   const [loadErr, setLoadErr] = useState("");
@@ -95,6 +99,7 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
   const [period, setPeriod] = useState<Period | null>(null);
   const [photos, setPhotos] = useState<PatientPhoto[]>([]);
   const rootRef = useRef<HTMLDivElement>(null);
+  const dateRef = useRef<HTMLButtonElement>(null);
   const moved = useRef(false);
   const held = useRef<Held | null>(null);
   const sentPhotos = useRef("");
@@ -119,12 +124,43 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
     if (type) setMinutes(minuteOptions(type)[0]);
   }, [typeId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Find the days with free times first, and move to the earliest one if the chosen day has none.
+  useEffect(() => {
+    if (!type) return;
+    let cancelled = false;
+    const show = (dates: string[]) => {
+      if (cancelled) return;
+      setOpen({ key: openKey, dates });
+      setDate((d) => (dates.includes(d) ? d : dates[0] ?? days[0]));
+    };
+    const q = new URLSearchParams({ doctor: doctor.id, type: type.id });
+    if (type.pricing_mode === "per_minute" && minutes) q.set("minutes", String(minutes));
+    fetch(`/api/public/slots?${q}`)
+      .then((r) => r.json())
+      .then((j) => show(j.dates ? days.filter((d) => j.dates.includes(d)) : days))
+      .catch(() => show(days)); // Leave every day open to tap; loading its times shows any error.
+    return () => {
+      cancelled = true;
+    };
+  }, [doctor.id, openKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Keep the chosen day in view, as the first one with free times can be past the edge.
+  useEffect(() => {
+    const el = dateRef.current;
+    const strip = el?.parentElement;
+    if (!el || !strip) return;
+    const a = el.getBoundingClientRect(), b = strip.getBoundingClientRect();
+    if (a.left < b.left || a.right > b.right) strip.scrollLeft += a.left - b.left - (b.width - a.width) / 2;
+  }, [date, step]);
+
+  const ready = openDates !== null;
   useEffect(() => {
     if (!type) return;
     let cancelled = false;
     setSlots(null);
     setSlot(null);
     setLoadErr("");
+    if (!ready) return;
     const q = new URLSearchParams({ doctor: doctor.id, type: type.id, date });
     if (type.pricing_mode === "per_minute" && minutes) q.set("minutes", String(minutes));
     fetch(`/api/public/slots?${q}`)
@@ -139,7 +175,7 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [doctor.id, type, date, minutes]);
+  }, [doctor.id, type, date, minutes, ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!type) return <p className="text-sm text-slate-500">Online consultations are not open yet.</p>;
   const price = quote(type, minutes);
@@ -368,9 +404,11 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
           <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
             {days.map((d) => {
               const dt = new Date(`${d}T12:00:00Z`);
+              const none = openDates !== null && !openDates.includes(d);
+              const on = d === date && openDates !== null && !none;
               return (
-                <button key={d} type="button" onClick={() => setDate(d)} aria-pressed={d === date}
-                  className={`flex min-w-[52px] flex-col items-center gap-0.5 rounded-[14px] border px-1.5 py-2.5 ${d === date ? chipOn : chipOff}`}>
+                <button key={d} ref={d === date ? dateRef : undefined} type="button" onClick={() => setDate(d)} aria-pressed={on} disabled={none}
+                  className={`flex min-w-[52px] flex-col items-center gap-0.5 rounded-[14px] border px-1.5 py-2.5 ${on ? chipOn : none ? "border-transparent bg-transparent text-slate-400" : chipOff}`}>
                   <span className="text-xs opacity-75">{formatInTimeZone(dt, "UTC", "EEE")}</span>
                   <span className="text-[17px] font-semibold leading-tight">{formatInTimeZone(dt, "UTC", "d")}</span>
                 </button>
@@ -386,7 +424,7 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
               <div className="mt-3.5 flex gap-2 overflow-hidden">{Array.from({ length: 5 }).map((_, i) => <div key={i} className="h-12 w-[84px] shrink-0 animate-pulse rounded-xl bg-slate-100" />)}</div>
             </>
           ) : slots.length === 0 ? (
-            <p className="mt-6 rounded-2xl bg-slate-50 p-5 text-center text-sm text-slate-500">No times left on this day. Try another date.</p>
+            <p className="mt-6 rounded-2xl bg-slate-50 p-5 text-center text-sm text-slate-500">{openDates?.length ? "No times left on this day. Try another date." : "No times are open for booking right now. Please check again later."}</p>
           ) : (
             <>
               <div className="mt-5 grid grid-cols-3 gap-2" role="tablist" aria-label="Time of day">
@@ -444,7 +482,7 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
           </div>
 
           <h3 className="mt-5 text-[22px] font-semibold tracking-[-0.02em]">Who is the patient?</h3>
-          <p className="mb-4 mt-0.5 text-[13px] text-slate-500">Only the doctor sees this.</p>
+          <p className="mb-4 mt-0.5 text-[13px] text-slate-500">Your doctor and their clinic staff can see these details.</p>
 
           <div className="space-y-4">
             <div>

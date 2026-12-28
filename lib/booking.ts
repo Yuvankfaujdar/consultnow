@@ -5,7 +5,7 @@ import { db, must } from "@/lib/supabase/admin";
 import { env } from "@/lib/env";
 import { splitAmount } from "@/lib/money";
 import { quote, type ConsultationType } from "@/lib/pricing";
-import { addDays, generateSlots, zoned, type Interval } from "@/lib/slots";
+import { addDays, datesWithSlots, generateSlots, todayIn, zoned, type Interval } from "@/lib/slots";
 import * as rzp from "@/lib/razorpay";
 import * as gcal from "@/lib/google";
 import { trackBooking, trackPatientCreated } from "@/lib/analytics";
@@ -105,6 +105,27 @@ export async function availableSlots(
     bufferMinutes: doctor.buffer_minutes,
     // Clinic staff can book anything still ahead today, e.g. for a patient at the desk.
     minNoticeMinutes: opts.forStaff ? 0 : doctor.min_notice_minutes,
+    bookingWindowDays: doctor.booking_window_days,
+  });
+}
+
+/** Dates (YYYY-MM-DD, doctor's timezone) a patient can still book. */
+export async function openDates(doctor: Doctor, type: ConsultationType, requestedMinutes?: number) {
+  const { minutes } = quote(type, requestedMinutes);
+  const today = todayIn(doctor.timezone);
+  const from = zoned(addDays(today, -1), "00:00", doctor.timezone);
+  const to = zoned(addDays(today, doctor.booking_window_days + 2), "00:00", doctor.timezone);
+  const [rules, busy] = await Promise.all([
+    db().from("availability_rules").select("weekday, start_time, end_time").eq("doctor_id", doctor.id).then(must),
+    busyIntervals(doctor.id, from, to),
+  ]);
+  return datesWithSlots({
+    tz: doctor.timezone,
+    rules,
+    busy,
+    durationMinutes: minutes,
+    bufferMinutes: doctor.buffer_minutes,
+    minNoticeMinutes: doctor.min_notice_minutes,
     bookingWindowDays: doctor.booking_window_days,
   });
 }

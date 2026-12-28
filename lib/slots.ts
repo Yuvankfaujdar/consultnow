@@ -73,3 +73,12 @@ export function generateSlots(o: SlotOptions): Date[] {
   }
   return [...out.values()].sort((a, b) => a.getTime() - b.getTime());
 }
+
+/** Dates from today to the end of the booking window that have at least one time to book. */
+export function datesWithSlots(o: Omit<SlotOptions, "date">): string[] {
+  const now = o.now ?? new Date();
+  const today = todayIn(o.tz, now);
+  return Array.from({ length: o.bookingWindowDays + 1 }, (_, i) => addDays(today, i)).filter(
+    (date) => generateSlots({ ...o, now, date }).length > 0,
+  );
+}
