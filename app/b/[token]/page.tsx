@@ -11,6 +11,7 @@ import { Spinner } from "@/components/Spinner";
 import { TrackBookingStatus, VideoCallLink } from "@/components/Track";
 import { Avatar } from "@/components/ui";
 import type { Booking } from "@/lib/types";
+import { hasSentPrescription } from "@/lib/prescriptions";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Your consultation", robots: { index: false } };
@@ -34,6 +35,7 @@ export default async function BookingStatus({ params }: { params: Promise<{ toke
   // A video consultation the clinic booked and sent as a payment link.
   const checkout = b.status === "pending_payment" ? await checkoutForLink(token) : null;
   const start = new Date(b.starts_at);
+  const hasRx = await hasSentPrescription(b.id);
   const joinOpen = Date.now() > start.getTime() - 15 * 60_000 && Date.now() < new Date(b.ends_at).getTime() + 30 * 60_000;
 
   const refunding = ["refunded", "processing", "failed"].includes(b.refund_status);
@@ -65,6 +67,8 @@ export default async function BookingStatus({ params }: { params: Promise<{ toke
           <h1 className="text-[28px] font-semibold tracking-[-0.025em]">{h.title}</h1>
           {h.text && <p className="max-w-[320px] text-[15px] leading-normal text-slate-700">{h.text}</p>}
         </div>
+
+        {hasRx && <a href={`/b/${token}/prescription`} className="btn-primary min-h-[54px] w-full rounded-[14px] text-base">Open your prescription</a>}
 
         <div className="flex flex-col gap-4 rounded-card bg-white p-5">
           <div className="flex items-center gap-3.5">

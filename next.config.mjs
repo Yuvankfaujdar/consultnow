@@ -11,7 +11,9 @@ const securityHeaders = [
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  serverExternalPackages: ["googleapis"],
+  serverExternalPackages: ["googleapis", "pdfkit"],
+  // The prescription PDF reads its fonts from disk, so they must be deployed with it.
+  outputFileTracingIncludes: { "/**/prescription/pdf": ["./assets/fonts/*.ttf"] },
   images: { remotePatterns: [{ protocol: "https", hostname: "**" }] },
   poweredByHeader: false,
   async headers() {
