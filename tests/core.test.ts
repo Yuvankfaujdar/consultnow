@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { splitAmount, rupeesToPaise, formatINR, percentToBps } from "../lib/money";
 import { quote, minuteOptions, type ConsultationType } from "../lib/pricing";
 import { generateSlots, weekdayOf } from "../lib/slots";
+import { canAddPhotos } from "../lib/photo-limits";
+import { whatsappLink } from "../lib/whatsapp";
 
 const base: ConsultationType = {
   id: "t", doctor_id: "d", name: "x", description: "", pricing_mode: "slot",
@@ -84,5 +86,34 @@ describe("slots", () => {
 
   it("fits per-minute durations", () => {
     expect(generateSlots({ ...opts, durationMinutes: 25 }).map(ist)).toEqual(["10:00", "10:15", "10:30"]);
+  });
+});
+
+describe("adding photos after booking", () => {
+  const end = "2027-01-04T10:15:00Z";
+  const at = (iso: string) => new Date(iso).getTime();
+  const b = { status: "confirmed", visit_status: "booked", mode: "online", ends_at: end } as const;
+
+  it("is open from confirmation until a video call is over", () => {
+    expect(canAddPhotos(b, at("2027-01-01T00:00:00Z"))).toBe(true);
+    expect(canAddPhotos(b, at("2027-01-04T10:40:00Z"))).toBe(true);
+    expect(canAddPhotos(b, at("2027-01-04T10:46:00Z"))).toBe(false);
+  });
+  it("stays open for clinic patients still waiting in a late queue", () => {
+    const visit = { ...b, mode: "in_clinic", visit_status: "waiting" } as const;
+    expect(canAddPhotos(visit, at("2027-01-04T14:00:00Z"))).toBe(true);
+    expect(canAddPhotos(visit, at("2027-01-05T10:00:00Z"))).toBe(false);
+  });
+  it("is closed when the booking is unpaid, cancelled or already seen", () => {
+    const now = at("2027-01-04T09:00:00Z");
+    for (const status of ["pending_payment", "cancelled", "expired", "completed"] as const) expect(canAddPhotos({ ...b, status }, now)).toBe(false);
+    for (const visit_status of ["done", "no_show"] as const) expect(canAddPhotos({ ...b, visit_status }, now)).toBe(false);
+  });
+});
+
+describe("whatsappLink", () => {
+  it("adds 91 to Indian numbers and keeps other country codes", () => {
+    expect(whatsappLink("98765 43210", "Hi")).toBe("https://wa.me/919876543210?text=Hi");
+    expect(whatsappLink("+44 7700 900123", "a&b")).toBe("https://wa.me/447700900123?text=a%26b");
   });
 });

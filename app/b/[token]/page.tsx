@@ -5,7 +5,9 @@ import { env } from "@/lib/env";
 import { formatINR } from "@/lib/money";
 import { Refresher } from "./Refresher";
 import { PayLinkButton } from "./PayLinkButton";
+import { AddPhotos } from "./AddPhotos";
 import { checkoutForLink } from "@/lib/booking";
+import { canAddPhotos } from "@/lib/photo-limits";
 import { Icon } from "@/components/icons";
 import { Spinner } from "@/components/Spinner";
 import { TrackBookingStatus, VideoCallLink } from "@/components/Track";
@@ -21,10 +23,10 @@ export default async function BookingStatus({ params }: { params: Promise<{ toke
   const b = must(
     await db()
       .from("bookings")
-      .select("id, status, starts_at, ends_at, minutes, type_name, amount_paise, meet_link, cancel_reason, refund_status, hold_expires_at, patient_name, patient_email, doctors(full_name, specialization, timezone, slug)")
+      .select("id, status, starts_at, ends_at, minutes, type_name, amount_paise, meet_link, cancel_reason, refund_status, hold_expires_at, patient_name, patient_email, mode, visit_status, queue_only, payment_method, desk_paid_at, photo_paths, doctors(full_name, specialization, timezone, slug)")
       .eq("access_token", token)
       .maybeSingle(),
-  ) as (Pick<Booking, "id" | "status" | "starts_at" | "ends_at" | "minutes" | "type_name" | "amount_paise" | "meet_link" | "cancel_reason" | "refund_status" | "hold_expires_at"> & {
+  ) as (Pick<Booking, "id" | "status" | "starts_at" | "ends_at" | "minutes" | "type_name" | "amount_paise" | "meet_link" | "cancel_reason" | "refund_status" | "hold_expires_at" | "mode" | "visit_status" | "queue_only" | "payment_method" | "desk_paid_at" | "photo_paths"> & {
     doctors: { full_name: string; specialization: string; timezone: string; slug: string };
     patient_name: string;
     patient_email: string;
@@ -36,10 +38,12 @@ export default async function BookingStatus({ params }: { params: Promise<{ toke
   const start = new Date(b.starts_at);
   const joinOpen = Date.now() > start.getTime() - 15 * 60_000 && Date.now() < new Date(b.ends_at).getTime() + 30 * 60_000;
 
+  const inClinic = b.mode === "in_clinic";
+  const dueAtDesk = b.payment_method === "desk" && !b.desk_paid_at && b.amount_paise > 0;
   const refunding = ["refunded", "processing", "failed"].includes(b.refund_status);
   const head: Record<string, { title: string; text: string; tone: "ok" | "wait" | "info" | "bad" }> = {
     pending_payment: { title: "Confirming your payment…", text: "This page updates by itself in a few seconds.", tone: "wait" },
-    confirmed: { title: "You're booked", text: `We've sent the calendar invite and video link to ${b.patient_email}`, tone: "ok" },
+    confirmed: { title: "You're booked", text: inClinic ? (b.queue_only ? "You're in the clinic's queue for an in-clinic visit." : "This is an in-clinic visit. Please come to the clinic at your time.") : `We've sent the calendar invite and video link to ${b.patient_email}`, tone: "ok" },
     completed: { title: "Consultation completed", text: "Thank you. We hope you feel better soon.", tone: "info" },
     cancelled: {
       title: "This consultation was cancelled",
@@ -77,14 +81,14 @@ export default async function BookingStatus({ params }: { params: Promise<{ toke
           <div className="h-px bg-slate-200" />
           <div className="grid grid-cols-2 gap-4">
             <Fact k="Date" v={formatInTimeZone(start, tz, "EEE, d MMM")} />
-            <Fact k="Time" v={`${formatInTimeZone(start, tz, "h:mm a")} · ${b.minutes} min`} />
+            <Fact k="Time" v={b.queue_only ? "Walk-in" : `${formatInTimeZone(start, tz, "h:mm a")} · ${b.minutes} min`} />
             <Fact k="Patient" v={b.patient_name} />
-            <Fact k={checkout ? "To pay" : b.status === "cancelled" && refunding ? "Refund" : "Paid"} v={formatINR(b.amount_paise)} />
+            <Fact k={checkout ? "To pay" : b.status === "cancelled" && refunding ? "Refund" : dueAtDesk ? "Pay at clinic" : "Paid"} v={formatINR(b.amount_paise)} />
           </div>
         </div>
 
         {checkout && <PayLinkButton checkout={checkout} label={`Pay ${formatINR(b.amount_paise)}`} />}
-        {b.status === "confirmed" && (
+        {b.status === "confirmed" && !inClinic && (
           b.meet_link ? (
             <div className="flex flex-col gap-2.5">
               <VideoCallLink href={b.meet_link} target="_blank" rel="noreferrer" className={`${joinOpen ? "btn-primary" : "btn-outline"} w-full rounded-[14px] py-4 text-base`}>
@@ -98,6 +102,7 @@ export default async function BookingStatus({ params }: { params: Promise<{ toke
             <p className="rounded-2xl bg-white p-4 text-center text-sm text-slate-600">Your video link is being prepared and will be emailed to you shortly.</p>
           )
         )}
+        {canAddPhotos(b) && <AddPhotos token={token} sent={b.photo_paths.length} />}
         {["cancelled", "expired"].includes(b.status) && (
           <a href={`/d/${b.doctors.slug}`} className="btn-primary w-full rounded-[14px] py-4 text-base">Book another time</a>
         )}
@@ -105,7 +110,7 @@ export default async function BookingStatus({ params }: { params: Promise<{ toke
         <p className="text-center text-xs leading-relaxed text-slate-500">
           Booking {b.id.slice(0, 8).toUpperCase()} · {env.platformName()}
           <br />
-          Need to change the time or cancel? Reply to the invite email.{" "}
+          Need to change the time or cancel? {inClinic ? "Contact the clinic." : "Reply to the invite email."}{" "}
           <a href="/refund-policy" className="underline">Refund policy</a> · <a href="/contact" className="underline">Contact</a>
         </p>
       </div>

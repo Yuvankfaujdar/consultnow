@@ -11,6 +11,8 @@ import {
 } from "@/app/actions";
 import { bookingUrl } from "@/lib/booking";
 import { formatINR } from "@/lib/money";
+import { canAddPhotos, MAX_PHOTOS, photoCountLabel } from "@/lib/photo-limits";
+import { askForPhotosText, whatsappLink } from "@/lib/whatsapp";
 import type { Booking, Doctor, Patient } from "@/lib/types";
 
 type Row = Booking & { doctors: Pick<Doctor, "full_name" | "timezone"> | null };
@@ -114,7 +116,15 @@ export function BookingDetail({
               <Item k="Reason for consultation" v={b.reason || "—"} />
             </div>
             <Item k="Teleconsultation consent" v={formatInTimeZone(new Date(b.consent_at), tz, "d MMM yyyy, h:mm a")} />
+            {viewer === "staff" && (
+              <Item k="Photos" v={b.photo_paths.length ? `${photoCountLabel(b.photo_paths.length)} sent. Only the doctor can open them.` : "None sent"} />
+            )}
           </dl>
+          {viewer !== "admin" && canAddPhotos(b) && b.photo_paths.length < MAX_PHOTOS && (
+            <a href={whatsappLink(b.patient_phone, askForPhotosText(b.patient_name, bookingUrl(b)))} target="_blank" rel="noreferrer" className="btn-secondary mt-6">
+              Ask for photos on WhatsApp
+            </a>
+          )}
         </Section>
 
         {photos.length > 0 && (
