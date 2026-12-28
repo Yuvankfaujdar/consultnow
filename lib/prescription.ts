@@ -215,25 +215,29 @@ export const datesText = (i: RxItem, start: string) => {
 // What must be right before a doctor can sign
 // ---------------------------------------------------------------------------
 
+/** What is still missing or unsafe in one medicine, in the order the form asks for it. */
+export function itemProblems(i: RxItem): string[] {
+  const out: string[] = [];
+  if (i.name.length < 2) out.push("enter the name.");
+  if (i.form.length < 2) out.push("choose what kind of medicine it is.");
+  if (takesFood(i.form) && !i.amount) out.push("say how much to take.");
+  else if (!i.amount && !i.where) out.push("say how much to use.");
+  if (weeklyOnly(i) && i.frequency !== "weekly") out.push("this is taken once a week only. Change how often.");
+  if (i.frequency === "weekly" && i.weekday === null) out.push("choose the day of the week.");
+  if (!i.times.length && !i.onlyIf) out.push("choose when to use it.");
+  if (i.frequency === "weekly" && i.times.length > 1) out.push("choose one time of day for a once-a-week medicine.");
+  if (!i.days) out.push("choose for how long.");
+  else if (i.frequency === "weekly" && i.days < 7) out.push("a once-a-week medicine needs at least 1 week.");
+  return out;
+}
+
+/** Everything that stops the doctor from signing. */
 export function problems(c: RxContent): string[] {
   const out: string[] = [];
   if (c.diagnosis.trim().length < 2) out.push("Add the diagnosis.");
   if (c.age === null) out.push("Add the patient's age.");
   if (!c.items.length) out.push("Add at least one medicine.");
-  c.items.forEach((i, n) => {
-    const who = i.name || `Medicine ${n + 1}`;
-    const add = (x: string) => out.push(`${who}: ${x}`);
-    if (i.name.length < 2) add("enter the name.");
-    if (i.form.length < 2) add("choose what kind of medicine it is.");
-    if (!i.amount && !i.where) add("say how much to use.");
-    if (takesFood(i.form) && !i.amount) add("say how much to take.");
-    if (!i.times.length && !i.onlyIf) add("choose when to use it.");
-    if (!i.days) add("choose for how long.");
-    if (i.frequency === "weekly" && i.weekday === null) add("choose the day of the week.");
-    if (i.frequency === "weekly" && i.times.length > 1) add("choose one time of day for a once-a-week medicine.");
-    if (i.frequency === "weekly" && i.days && i.days < 7) add("a once-a-week medicine needs at least 1 week.");
-    if (weeklyOnly(i) && i.frequency !== "weekly") add("this is taken once a week only. Change how often.");
-  });
+  c.items.forEach((i, n) => itemProblems(i).forEach((x) => out.push(`${i.name || `Medicine ${n + 1}`}: ${x}`)));
   const names = c.items.map((i) => itemTitle(i).toLowerCase());
   names.forEach((x, n) => {
     if (x && names.indexOf(x) !== n) out.push(`${itemTitle(c.items[n])} is on the list twice.`);

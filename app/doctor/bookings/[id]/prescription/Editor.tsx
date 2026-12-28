@@ -1,10 +1,10 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
-  amountChoices, DAY_NAMES, daysText, defaultAmount, FOODS, FREQUENCIES, goesOnSkin, howLong, howToUse, itemTitle,
-  patientWarnings, problems, takesFood, TIME_LABEL, TIMES, weeklyOnly, type Frequency, type RxContent, type RxItem,
+  amountChoices, DAY_NAMES, daysText, defaultAmount, FOODS, FREQUENCIES, goesOnSkin, howLong, howToUse, itemProblems,
+  itemTitle, patientWarnings, problems, takesFood, TIME_LABEL, TIMES, weeklyOnly, type Frequency, type RxContent, type RxItem,
 } from "@/lib/prescription";
 import type { Letterhead, Medicine, Template } from "@/lib/prescriptions";
 import { PrescriptionView } from "@/components/PrescriptionView";
@@ -26,6 +26,12 @@ function newItem(m: Medicine): RxItem {
   };
 }
 
+/**
+ * What the doctor last had on screen, by the page data it started from. The browser's Back button
+ * reuses that old data, and without this it would bring back, and then save, an older draft.
+ */
+const recent = new WeakMap<RxContent, RxContent>();
+
 export function Editor(p: {
   bookingId: string;
   initial: RxContent;
@@ -34,22 +40,61 @@ export function Editor(p: {
   medicines: Medicine[];
   templates: Template[];
   letterhead: Letterhead | null;
+  /** The same patient's previous prescription. */
+  last: { on: string; content: RxContent } | null;
+  /** What the patient wrote when booking. */
+  reason: string;
   videoNotice: "first" | "later" | null;
   patientName: string;
 }) {
   const router = useRouter();
-  const [c, setC] = useState(p.initial);
-  const [rows, setRows] = useState<Row[]>(() => p.initial.items.map((i, n) => ({ ...i, key: `i${n}` })));
+  const [from] = useState(() => recent.get(p.initial) ?? p.initial);
+  const [c, setC] = useState(from);
+  const [rows, setRows] = useState<Row[]>(() => from.items.map((i, n) => ({ ...i, key: `i${n}` })));
   const [step, setStep] = useState<"write" | "review">("write");
   const [wrong, setWrong] = useState<string[]>([]);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [checked, setChecked] = useState(false);
   const [letterhead, setLetterhead] = useState(p.letterhead);
+  /** One medicine is open at a time; the rest are one line each. */
+  const [open, setOpen] = useState<string | null>(null);
+  const [saved, setSaved] = useState<"" | "saving" | "saved" | "failed">("");
   const [busy, start] = useTransition();
 
   const content: RxContent = useMemo(() => ({ ...c, items: rows.map(({ key: _key, ...i }) => i) }), [c, rows]);
   const set = <K extends keyof RxContent>(k: K, v: RxContent[K]) => { setChecked(false); setC((x) => ({ ...x, [k]: v })); };
   const change = (key: string, patch: Partial<RxItem>) => { setChecked(false); setRows((r) => r.map((x) => (x.key === key ? { ...x, ...patch } : x))); };
+
+  // Saves the draft by itself, shortly after the doctor stops typing.
+  const lastSaved = useRef(from === p.initial ? JSON.stringify(content) : "");
+  useEffect(() => {
+    const now = JSON.stringify(content);
+    if (step !== "write" || now === lastSaved.current) return;
+    setSaved("saving");
+    const t = setTimeout(async () => {
+      const r = await saveDraftAction(p.bookingId, content).catch(() => null);
+      if (r?.ok) lastSaved.current = now;
+      setSaved(r?.ok ? "saved" : "failed");
+    }, 1000);
+    return () => clearTimeout(t);
+  }, [content, step, p.bookingId]);
+  // Leaving within that second still saves the last edit.
+  const latest = useRef({ content, step });
+  latest.current = { content, step };
+  useEffect(() => { recent.set(p.initial, content); }, [content, p.initial]);
+  useEffect(() => () => {
+    const l = latest.current;
+    if (l.step === "write" && JSON.stringify(l.content) !== lastSaved.current) void saveDraftAction(p.bookingId, l.content).catch(() => null);
+  }, [p.bookingId]);
+
+  function addItems(items: RxItem[], from?: RxContent) {
+    const fresh = items.map(withKey);
+    setChecked(false);
+    setWrong([]);
+    setRows((r) => [...r, ...fresh]);
+    setOpen(fresh.find((x) => itemProblems(x).length)?.key ?? null);
+    if (from) setC((x) => ({ ...x, diagnosis: x.diagnosis || from.diagnosis, advice: x.advice || from.advice, followUpDays: x.followUpDays ?? from.followUpDays }));
+  }
 
   const act = (fn: () => Promise<{ ok: true } | { ok: false; error: string }>, done: string, then?: () => void) =>
     start(async () => {
@@ -63,11 +108,16 @@ export function Editor(p: {
     const w = problems(content);
     setWrong(w);
     setMsg(null);
-    if (w.length) return;
+    if (w.length) {
+      // Open the first unfinished medicine, so the doctor doesn't have to look for it.
+      const bad = rows.find((r) => itemProblems(r).length);
+      if (bad) setOpen(bad.key);
+      return;
+    }
     setChecked(false);
     setStep("review");
     window.scrollTo(0, 0);
-    void saveDraftAction(p.bookingId, content).catch(() => null);
+    void saveDraftAction(p.bookingId, content).then((r) => { if (r.ok) lastSaved.current = JSON.stringify(content); }).catch(() => null);
   }
 
   const note = msg && <p role={msg.ok ? "status" : "alert"} className={`rounded-xl px-3.5 py-2.5 text-sm ${msg.ok ? "bg-brand-50 text-brand-700" : "bg-red-50 text-red-700"}`}>{msg.text}</p>;
@@ -76,7 +126,10 @@ export function Editor(p: {
     return (
       <div className="mx-auto max-w-[520px] space-y-4 lg:mx-0">
         <button type="button" onClick={() => { setStep("write"); setMsg(null); }} className="min-h-[44px] text-sm font-semibold text-brand-600">← Back to edit</button>
-        <h2 className="text-2xl font-semibold tracking-[-0.02em]">Check and send</h2>
+        <div>
+          <p className="text-[13px] font-semibold text-slate-500">Step 2 of 2</p>
+          <h2 className="text-2xl font-semibold tracking-[-0.02em]">Check and send</h2>
+        </div>
         <section className="card space-y-1.5 text-[15px]">
           <div className="text-[17px] font-semibold">{p.patientName}, {content.age} years</div>
           <div><strong>Diagnosis:</strong> {content.diagnosis}</div>
@@ -95,6 +148,12 @@ export function Editor(p: {
               <input type="checkbox" className="h-[22px] w-[22px] shrink-0 accent-brand-600" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
               I have checked the medicines, doses and the patient&apos;s age.
             </label>
+            {p.videoNotice && (
+              <p className="text-sm leading-relaxed text-slate-600">
+                {p.videoNotice === "first" ? "This is a first consultation by video, so India's telemedicine guidelines limit what you can prescribe. " : ""}
+                Narcotic, psychotropic and Schedule X medicines can never be prescribed online.
+              </p>
+            )}
           </section>
         ) : (
           <SignatureForm
@@ -120,124 +179,180 @@ export function Editor(p: {
     );
   }
 
+  const starts = [
+    ...(p.last ? [{ key: "last", label: `Same as last time, ${p.last.on}`, content: p.last.content }] : []),
+    ...p.templates.map((t) => ({ key: t.id, label: t.name, content: t.content })),
+  ];
+  const general = wrong.filter((w) => !rows.some((r) => w.startsWith(`${r.name}: `)));
+
   return (
-    <div className="grid items-start gap-5 lg:grid-cols-3">
-      <div className="min-w-0 space-y-5 lg:col-span-2">
-        <section className="card grid gap-4 sm:grid-cols-[minmax(0,1fr)_96px]">
-          <Text label="Diagnosis" value={c.diagnosis} max={300} onChange={(v) => set("diagnosis", v)} />
-          <div>
-            <label className="label" htmlFor="rx-age">Age</label>
-            <input id="rx-age" className="input" type="number" inputMode="numeric" min={0} max={130} value={c.age ?? ""} onChange={(e) => set("age", whole(e.target.value, 0, 130))} />
-          </div>
-          <Text label="Allergies the patient told you about" optional value={c.allergies} max={300} onChange={(v) => set("allergies", v)} placeholder="For example, penicillin, or none known" className="sm:col-span-2" />
-          <Text label="Patient's address or city" optional value={c.address} max={200} onChange={(v) => set("address", v)} className="sm:col-span-2" />
-        </section>
+    <div className="max-w-[680px] space-y-4">
+      <p className="text-[13px] font-semibold text-slate-500">Step 1 of 2</p>
 
-        <Search medicines={p.medicines} onAdd={(i) => { setChecked(false); setRows((r) => [...r, withKey(i)]); }} />
-
-        {rows.map((r, n) => (
-          <ItemCard key={r.key} n={n + 1} item={r} today={p.today}
-            strengths={p.medicines.find((m) => m.name === r.name && m.form === r.form)?.strengths ?? []}
-            onChange={(x) => change(r.key, x)} onRemove={() => { setChecked(false); setRows((x) => x.filter((y) => y.key !== r.key)); }} />
-        ))}
-
-        <section className="card space-y-4">
-          <div>
-            <label className="label" htmlFor="rx-advice">General advice <Optional /></label>
-            <textarea id="rx-advice" rows={3} maxLength={1500} className="input" value={c.advice} onChange={(e) => set("advice", e.target.value)} placeholder="For example, keep the area dry" />
-          </div>
-          <Days label="See the patient again after" optional value={c.followUpDays} choices={[7, 14, 28]} onChange={(v) => set("followUpDays", v)} />
-        </section>
-      </div>
-
-      <aside className="min-w-0 space-y-5">
-        <section className="card space-y-3">
-          <h2 className="text-lg font-semibold">Ready to send?</h2>
-          <p className="text-sm leading-relaxed text-slate-600">You will see the full prescription first. Nothing is sent until you confirm.</p>
-          {wrong.length > 0 && (
-            <ul role="alert" className="list-disc space-y-1 rounded-xl bg-red-50 py-2.5 pl-8 pr-3.5 text-sm text-red-700">{wrong.map((w) => <li key={w}>{w}</li>)}</ul>
+      <section className="card space-y-4">
+        {p.reason && <p className="break-words text-[15px] leading-relaxed"><span className="text-slate-500">Patient wrote:</span> {p.reason}</p>}
+        <Text label="Diagnosis" value={c.diagnosis} max={300} onChange={(v) => set("diagnosis", v)} />
+        <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
+          <label className="block w-[84px]">
+            <span className="label">Age</span>
+            <input className="input" type="number" inputMode="numeric" min={0} max={130} value={c.age ?? ""} onChange={(e) => set("age", whole(e.target.value, 0, 130))} />
+          </label>
+          <Text className="flex-1 basis-[220px]" label="Allergies" optional value={c.allergies} max={300} onChange={(v) => set("allergies", v)} />
+          {!c.allergies && (
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="btn-secondary min-h-[48px]" onClick={() => set("allergies", "None known")}>None known</button>
+              {p.last?.content.allergies && !/^none/i.test(p.last.content.allergies) && (
+                <button type="button" className="btn-secondary min-h-[48px]" onClick={() => set("allergies", p.last!.content.allergies)}>Last time: {p.last.content.allergies}</button>
+              )}
+            </div>
           )}
-          {note}
-          <button type="button" className="btn-primary w-full" disabled={busy} onClick={review}>Review prescription</button>
-          <button type="button" className="btn-outline w-full" disabled={busy} onClick={() => act(() => saveDraftAction(p.bookingId, content), "Draft saved. The patient can't see it.")}>Save as draft</button>
+        </div>
+      </section>
+
+      {rows.length === 0 && starts.length > 0 && (
+        <section className="px-1">
+          <div className="label">Start from</div>
+          <div className="flex flex-wrap gap-2">
+            {starts.map((t) => <Chip key={t.key} on={false} onClick={() => addItems(t.content.items, t.content)}>{t.label}</Chip>)}
+          </div>
         </section>
-        <section className="card space-y-3">
-          <h2 className="text-lg font-semibold">Start faster</h2>
-          <p className="text-sm leading-relaxed text-slate-600">{p.templates.length ? "Adds the medicines and advice from one you saved. Check them for this patient." : "Save this prescription to start from it next time. The patient's details are left out."}</p>
-          {p.templates.map((t) => (
-            <button key={t.id} type="button" className="btn-secondary w-full justify-start text-left" onClick={() => {
-              setChecked(false);
-              setRows((r) => [...r, ...t.content.items.map(withKey)]);
-              setC((x) => ({ ...x, diagnosis: x.diagnosis || t.content.diagnosis, advice: x.advice || t.content.advice, followUpDays: x.followUpDays ?? t.content.followUpDays }));
-            }}>{t.name}</button>
-          ))}
-          {rows.length > 0 && <SaveTemplate busy={busy} onSave={(name) => act(() => saveTemplateAction(p.bookingId, name, content), "Saved for next time.", () => router.refresh())} />}
-        </section>
-        {p.videoNotice && (
-          <section className="rounded-card bg-[#EEF4FF] p-5 text-sm leading-relaxed text-[#1E3A8A]">
-            {p.videoNotice === "first" ? (
-              <><strong>First consultation, by video.</strong> India&apos;s telemedicine guidelines limit what can be prescribed the first time, and never allow narcotic, psychotropic or Schedule X medicines online. Please check each medicine.</>
-            ) : (
-              <><strong>Video consultation.</strong> India&apos;s telemedicine guidelines never allow narcotic, psychotropic or Schedule X medicines online.</>
-            )}
-          </section>
-        )}
-      </aside>
+      )}
+
+      {rows.map((r, n) => (
+        <ItemCard key={r.key} n={n + 1} item={r} today={p.today} open={open === r.key} tried={wrong.length > 0}
+          strengths={p.medicines.find((m) => m.name === r.name && m.form === r.form)?.strengths ?? []}
+          onOpen={(o) => setOpen(o ? r.key : null)}
+          onChange={(x) => change(r.key, x)} onRemove={() => { setChecked(false); setWrong([]); setRows((x) => x.filter((y) => y.key !== r.key)); }} />
+      ))}
+
+      <Search medicines={p.medicines} first={rows.length === 0} onAdd={(i) => addItems([i])} />
+
+      <section className="card space-y-4">
+        <div>
+          <label className="label" htmlFor="rx-advice">General advice <Optional /></label>
+          <textarea id="rx-advice" rows={2} maxLength={1500} className="input" value={c.advice} onChange={(e) => set("advice", e.target.value)} />
+        </div>
+        <Days label="See the patient again after" optional value={c.followUpDays} choices={[7, 14, 28]} onChange={(v) => set("followUpDays", v)} />
+        <Text label="Patient's address" optional value={c.address} max={200} onChange={(v) => set("address", v)} />
+      </section>
+
+      {rows.length > 0 && <SaveTemplate busy={busy} onSave={(name) => act(() => saveTemplateAction(p.bookingId, name, content), "Saved. You can start from it next time.", () => router.refresh())} />}
+
+      <div className="above-tabbar sticky z-20 -mx-5 space-y-2 border-t border-slate-200 bg-slate-50 px-5 py-3 sm:mx-0 sm:px-1">
+        {general.length > 0 && <ul role="alert" className="space-y-1 rounded-xl bg-red-50 px-3.5 py-2.5 text-sm text-red-700">{general.map((w) => <li key={w}>{w}</li>)}</ul>}
+        {note}
+        <div className="flex items-center justify-between gap-4">
+          <span role="status" className={`text-[13px] ${saved === "failed" ? "font-semibold text-red-700" : "text-slate-500"}`}>
+            {{ "": "Nothing is sent yet", saving: "Saving draft…", saved: "Draft saved. Nothing is sent yet", failed: "Draft not saved. Keep this page open" }[saved]}
+          </span>
+          <button type="button" className="btn-primary shrink-0" disabled={busy} onClick={review}>Review prescription</button>
+        </div>
+      </div>
     </div>
   );
 }
 
-function ItemCard({ n, item: i, today, strengths, onChange, onRemove }: { n: number; item: Row; today: string; strengths: string[]; onChange: (x: Partial<RxItem>) => void; onRemove: () => void }) {
-  const id = i.key;
-  const ready = i.days && (i.times.length || i.onlyIf) && (i.amount || i.where) && (i.frequency !== "weekly" || i.weekday !== null);
+function ItemCard({ n, item: i, today, strengths, open, tried, onOpen, onChange, onRemove }: {
+  n: number; item: Row; today: string; strengths: string[]; open: boolean;
+  /** The doctor pressed Review, so missing answers are shown as errors. */
+  tried: boolean;
+  onOpen: (open: boolean) => void; onChange: (x: Partial<RxItem>) => void; onRemove: () => void;
+}) {
+  const card = useRef<HTMLElement>(null);
+  // Answers that aren't the usual ones are never hidden.
+  const [more, setMore] = useState(Boolean(i.onlyIf || i.extra) || i.frequency === "alternate");
+  const missing = itemProblems(i);
+  const weekly = i.frequency === "weekly";
   const onlyWeekly = weeklyOnly(i);
+  const sentence = [howToUse(i), howLong(i, today), i.extra, ...patientWarnings(i)].filter(Boolean).join(" ");
+
+  useEffect(() => {
+    if (open) card.current?.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [open]);
+
+  const title = <h3 className="break-words text-lg font-semibold">{n}. {itemTitle(i)}</h3>;
+  const next = missing[0] && missing[0][0].toUpperCase() + missing[0].slice(1);
+
+  if (!open) {
+    return (
+      <section ref={card} className="card flex items-start justify-between gap-4 py-4" aria-label={`Medicine ${n}`}>
+        <div className="min-w-0">
+          {title}
+          {missing.length ? <p className="mt-1 text-[15px] font-medium text-[#9A3412]">Not finished. {next}</p> : <p className="mt-1 break-words text-[15px] leading-normal text-slate-700">{sentence}</p>}
+        </div>
+        <button type="button" className="btn-secondary btn-sm min-h-[44px] shrink-0" onClick={() => onOpen(true)} aria-label={`Edit ${i.name}`}>Edit</button>
+      </section>
+    );
+  }
+
   return (
-    <section className="card space-y-[18px]" aria-label={`Medicine ${n}`}>
+    <section ref={card} className="card scroll-mb-28 scroll-mt-4 space-y-[18px]" aria-label={`Medicine ${n}`}>
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <h3 className="break-words text-lg font-semibold">{n}. {itemTitle(i)}</h3>
-          {i.brands.length > 0 && <p className="mt-1 text-sm text-slate-500">Common brands: {i.brands.join(", ")}</p>}
+          {title}
+          {i.brands.length > 0 && <p className="mt-0.5 text-sm text-slate-500">{i.brands.slice(0, 3).join(", ")}</p>}
         </div>
-        <button type="button" className="btn-secondary btn-sm min-h-[44px] shrink-0" onClick={onRemove} aria-label={`Remove ${i.name}`}>Remove</button>
+        <button type="button" className="min-h-[44px] shrink-0 text-sm font-semibold text-slate-600 hover:text-red-700" onClick={onRemove} aria-label={`Remove ${i.name}`}>Remove</button>
       </div>
-      {i.caution && <p className="rounded-xl bg-[#FFF7ED] px-3.5 py-2.5 text-sm leading-relaxed text-[#7C2D12]"><strong>From the medicine list:</strong> {i.caution}</p>}
-      {strengths.length > 1 ? (
-        <Chips label="Strength" options={strengths.map((s) => [s, s])} on={[i.strength]} pick={(v) => onChange({ strength: v })} />
-      ) : (
-        <Text label="Strength" optional value={i.strength} max={60} onChange={(v) => onChange({ strength: v })} placeholder="For example, 10 mg or 1%" />
-      )}
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <Text label="How much each time" value={i.amount} max={80} onChange={(v) => onChange({ amount: v })} placeholder={takesFood(i.form) ? "For example, 1 tablet" : "For example, a thin layer"} />
-          <div className="mt-2 flex flex-wrap gap-2">
-            {amountChoices(i.form).map((a) => <button key={a} type="button" className="btn-secondary btn-sm min-h-[44px]" onClick={() => onChange({ amount: a })}>{a}</button>)}
-          </div>
-        </div>
-        {goesOnSkin(i.form)
-          ? <Text label="Where" optional value={i.where} max={160} onChange={(v) => onChange({ where: v })} placeholder="For example, on the patch and 2 cm around it" />
-          : <Text label="Only if needed?" optional value={i.onlyIf} max={120} onChange={(v) => onChange({ onlyIf: v })} placeholder="For example, when itching" />}
-      </div>
-      <Chips label="How often" options={(Object.entries(FREQUENCIES) as [Frequency, string][]).filter(([k]) => !onlyWeekly || k === "weekly")} on={[i.frequency]}
-        pick={(v) => onChange({ frequency: v as Frequency, weekday: null })} />
-      {i.frequency === "weekly" && <Chips label="On which day" options={DAY_NAMES.map((d, x) => [String(x), d])} on={[String(i.weekday)]} pick={(v) => onChange({ weekday: Number(v) })} />}
+      {i.caution && <p className="rounded-xl bg-[#FFF7ED] px-3.5 py-2.5 text-sm font-medium text-[#7C2D12]">{i.caution}</p>}
+      {strengths.length > 1 && <Chips label="Strength" options={strengths.map((s) => [s, s])} on={[i.strength]} pick={(v) => onChange({ strength: v })} />}
+      {strengths.length === 0 && <Text label="Strength" optional value={i.strength} max={60} onChange={(v) => onChange({ strength: v })} placeholder="For example, 10 mg or 1%" />}
+      <Amount item={i} onChange={onChange} />
+      {goesOnSkin(i.form) && <Text label="Where" optional value={i.where} max={160} onChange={(v) => onChange({ where: v })} placeholder="For example, on the patch and 2 cm around it" />}
+      {weekly && <Chips label="Once a week, on" options={DAY_NAMES.map((d, x) => [String(x), d.slice(0, 3)])} on={[String(i.weekday)]} pick={(v) => onChange({ weekday: Number(v) })} />}
       <Chips label="When" options={TIMES.map((t) => [t, TIME_LABEL[t]])} on={i.times}
-        pick={(v) => { const t = v as RxItem["times"][number]; onChange({ times: i.times.includes(t) ? i.times.filter((x) => x !== t) : [...i.times, t] }); }} />
+        pick={(v) => { const t = v as RxItem["times"][number]; onChange({ times: i.times.includes(t) ? i.times.filter((x) => x !== t) : weekly ? [t] : [...i.times, t] }); }} />
       {takesFood(i.form) && <Chips label="Food" options={Object.entries(FOODS)} on={[i.food]} pick={(v) => onChange({ food: v as RxItem["food"] })} />}
-      <Days label="For how long" value={i.days} choices={DAYS} onChange={(v) => onChange({ days: v })} />
-      <Text label="Extra instruction" optional value={i.extra} max={300} onChange={(v) => onChange({ extra: v })} />
-      <div className="rounded-2xl bg-brand-50 px-4 py-3.5" aria-live="polite" id={`${id}-reads`}>
-        <div className="text-[13px] font-semibold text-brand-700">The patient will read</div>
-        <p className="mt-1 break-words text-[15px] leading-normal">
-          {ready ? [howToUse(i), howLong(i, today), i.extra, ...patientWarnings(i)].filter(Boolean).join(" ") : "Fill in how much, when and for how long to see it here."}
-        </p>
+      <Days label="For how long" value={i.days} choices={weekly ? DAYS.filter((d) => d >= 7) : DAYS} onChange={(v) => onChange({ days: v })} />
+      {more ? (
+        <>
+          {!onlyWeekly && <Chips label="How often" options={Object.entries(FREQUENCIES)} on={[i.frequency]}
+            pick={(v) => onChange({ frequency: v as Frequency, weekday: null, times: v === "weekly" ? i.times.slice(0, 1) : i.times })} />}
+          {!goesOnSkin(i.form) && <Text label="Only if needed" optional value={i.onlyIf} max={120} onChange={(v) => onChange({ onlyIf: v })} placeholder="For example, when itching" />}
+          <Text label="Extra instruction" optional value={i.extra} max={300} onChange={(v) => onChange({ extra: v })} />
+        </>
+      ) : (
+        <button type="button" className="min-h-[44px] text-left text-sm font-semibold text-brand-600" onClick={() => setMore(true)}>
+          {onlyWeekly ? "Add an extra instruction" : goesOnSkin(i.form) ? "Not every day, or an extra instruction" : "Not every day, only if needed, or an extra instruction"}
+        </button>
+      )}
+      <div className={`rounded-2xl px-4 py-3.5 ${missing.length && tried ? "bg-red-50 text-red-700" : "bg-brand-50"}`} aria-live="polite">
+        {missing.length ? (
+          <p className="text-[15px] font-medium">{next}</p>
+        ) : (
+          <>
+            <div className="text-[13px] font-semibold text-brand-700">The patient will read</div>
+            <p className="mt-1 break-words text-[15px] leading-normal">{sentence}</p>
+          </>
+        )}
       </div>
+      {!missing.length && <button type="button" className="btn-secondary w-full" onClick={() => onOpen(false)}>Done</button>}
     </section>
   );
 }
 
-function Search({ medicines, onAdd }: { medicines: Medicine[]; onAdd: (i: RxItem) => void }) {
+/** Tap a usual dose, or type another. Nothing is chosen for the doctor. */
+function Amount({ item: i, onChange }: { item: Row; onChange: (x: Partial<RxItem>) => void }) {
+  const choices = amountChoices(i.form);
+  const [other, setOther] = useState(!choices.length || (i.amount !== "" && !choices.includes(i.amount)));
+  if (!choices.length) return <Text label="How much each time" value={i.amount} max={80} onChange={(v) => onChange({ amount: v })} />;
+  return (
+    <div className="space-y-2">
+      <fieldset className="min-w-0">
+        <legend className="label">How much each time</legend>
+        <div className="flex flex-wrap items-center gap-2">
+          {choices.map((a) => <Chip key={a} on={!other && i.amount === a} onClick={() => { setOther(false); onChange({ amount: a }); }}>{a}</Chip>)}
+          <Chip on={other} onClick={() => { setOther(!other); onChange({ amount: "" }); }}>Other</Chip>
+          {other && <input className="input w-44" aria-label="How much each time, in your words" maxLength={80} value={i.amount} onChange={(e) => onChange({ amount: e.target.value })} placeholder="Half a tablet" />}
+        </div>
+      </fieldset>
+    </div>
+  );
+}
+
+function Search({ medicines, first, onAdd }: { medicines: Medicine[]; first: boolean; onAdd: (i: RxItem) => void }) {
   const [q, setQ] = useState("");
-  const [form, setForm] = useState("");
+  const [byHand, setByHand] = useState(false);
   const term = q.trim().toLowerCase();
   const hits = useMemo(() => {
     if (term.length < 2) return [];
@@ -245,10 +360,10 @@ function Search({ medicines, onAdd }: { medicines: Medicine[]; onAdd: (i: RxItem
     return medicines.filter((m) => m.name.toLowerCase().includes(term) || m.brands.some((b) => b.toLowerCase().includes(term)))
       .sort((a, b) => rank(a) - rank(b) || a.name.length - b.name.length).slice(0, 8);
   }, [medicines, term]);
-  const add = (i: RxItem) => { onAdd(i); setQ(""); setForm(""); };
+  const add = (i: RxItem) => { onAdd(i); setQ(""); setByHand(false); };
   return (
     <section className="card">
-      <label className="label" htmlFor="rx-find">Add a medicine</label>
+      <label className="label" htmlFor="rx-find">{first ? "Add a medicine" : "Add another medicine"}</label>
       <input id="rx-find" type="search" autoComplete="off" maxLength={160} className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Type a medicine or brand name" />
       {hits.length > 0 && (
         <ul className="mt-2 divide-y divide-line">
@@ -264,12 +379,12 @@ function Search({ medicines, onAdd }: { medicines: Medicine[]; onAdd: (i: RxItem
       )}
       {term.length >= 2 && (
         <div className="mt-3 border-t border-line pt-3">
-          <div className="text-sm">Not in the list? Add <strong>{q.trim()}</strong> yourself. Choose what it is:</div>
+          {byHand ? <><div className="text-sm">What is <strong>{q.trim()}</strong>?</div>
           <div className="mt-2 flex flex-wrap gap-2">
-            {FORMS.map((f) => <Chip key={f} on={form === f} onClick={() => setForm(f)}>{f}</Chip>)}
+            {FORMS.map((f) => <Chip key={f} on={false} onClick={() => add(newItem({ name: q.trim(), form: f, strengths: [], brands: [], caution: "" }))}>{f}</Chip>)}
           </div>
-          <button type="button" disabled={!form} className="btn-secondary mt-3" onClick={() => add(newItem({ name: q.trim(), form, strengths: [], brands: [], caution: "" }))}>Add it</button>
-          <p className="hint">It has no safety notes. It is saved to your own list once you send the prescription.</p>
+          <p className="hint">It won&apos;t have safety notes. It is saved to your own list once you send the prescription.</p></>
+          : <button type="button" className="min-h-[44px] text-sm font-semibold text-brand-600" onClick={() => setByHand(true)}>Not in the list? Add &quot;{q.trim()}&quot; yourself</button>}
         </div>
       )}
     </section>
@@ -300,7 +415,7 @@ function SignatureForm({ before, busy, onSave }: { before: Letterhead | null; bu
 function SaveTemplate({ busy, onSave }: { busy: boolean; onSave: (name: string) => void }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
-  if (!open) return <button type="button" className="min-h-[44px] text-sm font-semibold text-brand-600" onClick={() => setOpen(true)}>Save this one for next time</button>;
+  if (!open) return <button type="button" className="min-h-[44px] text-sm font-semibold text-brand-600" onClick={() => setOpen(true)}>Save these medicines for other patients</button>;
   return (
     <div className="space-y-2">
       <Text label="Name" value={name} max={60} onChange={setName} placeholder="For example, ringworm, adult" />

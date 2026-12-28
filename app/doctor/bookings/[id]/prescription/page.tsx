@@ -56,20 +56,21 @@ export default async function PrescriptionPage({ params, searchParams }: { param
 
   const d = await editorData(b);
   const tz = d.doctor.timezone;
-  const who = [d.patient.age != null ? `${d.patient.age} years` : "", d.patient.gender && d.patient.gender !== "undisclosed" ? d.patient.gender : ""].filter(Boolean).join(", ");
   return (
     <>
       {back}
-      <PageHeader title={`Prescription for ${b.patient_name}`} sub={[who, b.mode === "online" ? "Video consultation" : "Clinic visit", formatInTimeZone(new Date(b.starts_at), tz, "EEE d MMM yyyy")].filter(Boolean).join(" · ")} />
+      <PageHeader title={`Prescription for ${b.patient_name}`} sub={[d.patient.gender && d.patient.gender !== "undisclosed" ? d.patient.gender : "", b.mode === "online" ? "Video consultation" : "Clinic visit", formatInTimeZone(new Date(b.starts_at), tz, "EEE d MMM yyyy")].filter(Boolean).join(" · ").replace(/^./, (x) => x.toUpperCase())} />
       {sent && <div className="mb-5"><Notice tone="amber" title="You are correcting a prescription you already sent">The patient keeps seeing the earlier one until you sign and send this.</Notice></div>}
       <Editor
         bookingId={b.id}
-        initial={draft?.content ?? sent?.content ?? { diagnosis: "", items: [], advice: "", followUpDays: null, allergies: "", age: d.patient.age, address: "" }}
+        initial={draft?.content ?? sent?.content ?? { diagnosis: "", items: [], advice: "", followUpDays: null, allergies: "", age: d.patient.age, address: d.last?.content.address ?? "" }}
         replaces={sent?.id ?? null}
         today={todayIn(tz)}
         medicines={d.medicines}
         templates={d.templates}
         letterhead={d.letterhead}
+        last={d.last && { on: formatInTimeZone(new Date(d.last.sent_at), tz, "d MMM yyyy"), content: d.last.content }}
+        reason={b.reason}
         videoNotice={b.mode === "online" ? (d.firstVisit ? "first" : "later") : null}
         patientName={b.patient_name}
       />

@@ -38,7 +38,7 @@ export async function currentPrescriptions(bookingId: string) {
 }
 
 export async function editorData(b: Booking) {
-  const [letterhead, medicines, templates, patient, doctor, earlier] = await Promise.all([
+  const [letterhead, medicines, templates, patient, doctor, earlier, last] = await Promise.all([
     db().from("doctor_letterheads").select("signature_path, clinic_address, contact").eq("doctor_id", b.doctor_id).maybeSingle(),
     db().from("medicines").select("name, form, strengths, brands, caution")
       .eq("is_active", true).or(`doctor_id.is.null,doctor_id.eq.${b.doctor_id}`).order("name").limit(1000),
@@ -47,6 +47,9 @@ export async function editorData(b: Booking) {
     db().from("doctors").select("*").eq("id", b.doctor_id).single(),
     db().from("bookings").select("id").eq("patient_id", b.patient_id).neq("id", b.id)
       .in("status", ["confirmed", "completed"]).lt("starts_at", b.starts_at).limit(1),
+    // The same patient's previous prescription, to start from on a follow-up.
+    db().from("prescriptions").select("content, sent_at, bookings!inner(patient_id)").eq("status", "sent").eq("doctor_id", b.doctor_id)
+      .eq("bookings.patient_id", b.patient_id).neq("booking_id", b.id).order("sent_at", { ascending: false }).limit(1),
   ]);
   return {
     letterhead: must(letterhead) as Letterhead | null,
@@ -55,6 +58,7 @@ export async function editorData(b: Booking) {
     patient: must(patient) as Patient,
     doctor: must(doctor) as Doctor,
     firstVisit: must(earlier).length === 0,
+    last: (must(last) as unknown as { content: RxContent; sent_at: string }[])[0] ?? null,
   };
 }
 
@@ -159,20 +163,31 @@ export async function isStaff() {
   return v?.kind === "doctor" && v.role === "staff";
 }
 
-export async function unlock(token: string, digits: string) {
+export const UNLOCK_ERRORS = {
+  refused: "This prescription can't be opened here",
+  digits: "Enter the last 4 digits",
+  wrong: "Those digits don't match the number used for this booking",
+  wait: "Too many tries. Wait 15 minutes and try again.",
+  tomorrow: "Too many tries today. Ask your doctor for help or try again tomorrow.",
+  failed: "Something went wrong. Please try again.",
+};
+
+/** Remembers this phone when the digits are right, or says what went wrong. */
+export async function unlock(token: string, digits: string): Promise<keyof typeof UNLOCK_ERRORS | null> {
   const b = await bookingByToken(token);
-  if (!b || (await isStaff())) throw new BusinessError("This prescription can't be opened here");
-  if (!/^\d{4}$/.test(digits)) throw new BusinessError("Enter the last 4 digits");
+  if (!b || (await isStaff())) return "refused";
+  if (!/^\d{4}$/.test(digits)) return "digits";
   for (const [key, max, seconds] of [[`rx:${b.id}`, 5, 900], [`rxday:${b.id}`, 15, 86400]] as const) {
     const { data, error } = await db().rpc("hit_rate_limit", { p_key: key, p_max: max, p_window_seconds: seconds });
     if (error) throw new Error(error.message);
-    if (data === false) throw new BusinessError(max === 5 ? "Too many tries. Wait 15 minutes and try again." : "Too many tries today. Ask your doctor for help or try again tomorrow.");
+    if (data === false) return max === 5 ? "wait" : "tomorrow";
   }
   const phone = b.patient_phone.replace(/\D/g, "");
-  if (phone.length < 8 || !same(phone.slice(-4), digits)) throw new BusinessError("Those digits don't match the number used for this booking");
+  if (phone.length < 8 || !same(phone.slice(-4), digits)) return "wrong";
   (await cookies()).set(cookieName(b.id), pass(b), {
     httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: `/b/${token}`, maxAge: 30 * 86400,
   });
+  return null;
 }
 
 export async function isUnlocked(b: PatientBooking) {

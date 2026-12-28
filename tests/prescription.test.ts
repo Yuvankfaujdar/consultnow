@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  contentSchema, datesText, doseCount, howLong, howToUse, itemTitle, kindOf, patientWarnings, prescriptionMessage,
+  contentSchema, datesText, doseCount, howLong, howToUse, itemProblems, itemTitle, kindOf, patientWarnings, prescriptionMessage,
   problems, quantity, SIGNATURE_RE, takesFood, type RxContent, type RxItem,
 } from "../lib/prescription";
 
@@ -75,7 +75,8 @@ describe("what must be right before signing", () => {
   });
   it("needs age, diagnosis, dose, time and duration", () => {
     expect(problems(rx([], { age: null, diagnosis: "" }))).toHaveLength(3);
-    expect(problems(rx([{ ...tablet, amount: "", times: [], days: null }]))).toHaveLength(4);
+    expect(itemProblems({ ...tablet, amount: "", times: [], days: null })).toEqual(["say how much to take.", "choose when to use it.", "choose for how long."]);
+    expect(problems(rx([{ ...tablet, days: null }]))).toEqual(["Cetirizine: choose for how long."]);
     expect(problems(rx([{ ...mtx, weekday: null }])).join()).toMatch(/day of the week/);
   });
   it("catches the same medicine twice", () => {

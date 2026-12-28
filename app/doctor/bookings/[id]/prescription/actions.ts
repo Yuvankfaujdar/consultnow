@@ -1,18 +1,17 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { track } from "@/lib/analytics";
 import { BusinessError } from "@/lib/booking";
 import { ownBooking, saveDraft, saveLetterhead, saveTemplate, sendPrescription, type Letterhead } from "@/lib/prescriptions";
 
 type Result<T> = { ok: true; data: T } | { ok: false; error: string };
 
+/** Doesn't revalidate: the editor holds the latest content, and loads the page afresh after sending. */
 async function forBooking<T>(id: string, fn: (own: NonNullable<Awaited<ReturnType<typeof ownBooking>>>) => Promise<T>): Promise<Result<T>> {
   const own = await ownBooking(id); // redirects anyone who isn't the doctor
   if (!own) return { ok: false, error: "Consultation not found" };
   try {
     const data = await fn(own);
-    revalidatePath(`/doctor/bookings/${id}`, "layout");
     return { ok: true, data };
   } catch (e) {
     const issue = (e as { issues?: { message: string }[] }).issues?.[0]?.message;
@@ -22,6 +21,7 @@ async function forBooking<T>(id: string, fn: (own: NonNullable<Awaited<ReturnTyp
   }
 }
 
+/** Runs by itself while the doctor types. */
 export async function saveDraftAction(id: string, content: unknown) {
   return forBooking(id, async ({ b }) => { await saveDraft(b, content); return true; });
 }

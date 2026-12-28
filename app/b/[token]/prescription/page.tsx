@@ -1,16 +1,16 @@
 import { notFound } from "next/navigation";
 import { formatInTimeZone } from "date-fns-tz";
 import { startDate } from "@/lib/prescription";
-import { bookingByToken, isStaff, isUnlocked, sentPrescription } from "@/lib/prescriptions";
-import { ActionForm, Submit } from "@/components/ActionForm";
+import { bookingByToken, isStaff, isUnlocked, sentPrescription, UNLOCK_ERRORS } from "@/lib/prescriptions";
 import { Logo } from "@/components/icons";
 import { PrescriptionView } from "@/components/PrescriptionView";
-import { unlockAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Your prescription", robots: { index: false }, referrer: "no-referrer" as const };
 
-export default async function PatientPrescription({ params }: { params: Promise<{ token: string }> }) {
+export default async function PatientPrescription({ params, searchParams }: {
+  params: Promise<{ token: string }>; searchParams: Promise<{ error?: string }>;
+}) {
   const { token } = await params;
   const b = await bookingByToken(token);
   if (!b) notFound();
@@ -20,21 +20,23 @@ export default async function PatientPrescription({ params }: { params: Promise<
 
   if (!(await isUnlocked(b))) {
     const staff = await isStaff();
+    const { error } = await searchParams;
+    const problem = error && (Object.hasOwn(UNLOCK_ERRORS, error) ? UNLOCK_ERRORS[error as keyof typeof UNLOCK_ERRORS] : UNLOCK_ERRORS.failed);
     return (
       <Shell>
         <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.02em]">Your prescription</h1>
         {staff ? (
           <p className="text-[15px] text-slate-700">Clinic staff can&apos;t open prescriptions. Ask the doctor.</p>
         ) : (
-          <ActionForm action={unlockAction} className="space-y-4 rounded-card bg-white p-5">
-            <input type="hidden" name="token" value={token} />
+          <form method="post" action={`/b/${token}/prescription/open`} className="space-y-4 rounded-card bg-white p-5">
             <div>
               <label className="label" htmlFor="digits">Last 4 digits of the mobile number used for this booking</label>
               <input id="digits" name="digits" className="input h-[54px] text-center text-2xl tracking-[0.4em]" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="off" required />
               <p className="hint">This keeps your prescription private if the link is shared.</p>
             </div>
-            <Submit className="btn-primary min-h-[50px] w-full" pendingText="Opening…">Open prescription</Submit>
-          </ActionForm>
+            {problem && <p role="alert" className="rounded-xl bg-red-50 px-3.5 py-2.5 text-sm text-red-700">{problem}</p>}
+            <button className="btn-primary min-h-[50px] w-full">Open prescription</button>
+          </form>
         )}
       </Shell>
     );
