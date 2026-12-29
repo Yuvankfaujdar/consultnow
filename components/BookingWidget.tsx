@@ -504,7 +504,7 @@ export function BookingWidget({ doctor, types, platformName }: Props) {
             <div className="grid grid-cols-[96px_minmax(0,1fr)] items-end gap-3">
               <div>
                 <label className="label" htmlFor="bw-age">Age</label>
-                <input id="bw-age" className="input h-[50px] text-base" type="number" inputMode="numeric" min={0} max={130} value={form.age} onChange={set("age")} />
+                <input id="bw-age" className="input h-[50px] text-base" type="number" inputMode="numeric" min={0} max={130} value={form.age} onChange={set("age")} required />
               </div>
               <fieldset className="min-w-0">
                 <legend className="label">Gender</legend>

@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { formatInTimeZone } from "date-fns-tz";
+import { PrescriptionView } from "@/components/PrescriptionView";
+import { startDate, type Rx } from "@/lib/prescription";
 import { ActionForm, Submit } from "@/components/ActionForm";
 import { Empty, PayoutBadge, Section, StatusBadge } from "@/components/ui";
 import {
@@ -70,6 +72,7 @@ export function BookingDetail({
   patient,
   viewer,
   photos = [],
+  rx = null,
 }: {
   b: Booking;
   doctor: Doctor;
@@ -78,6 +81,8 @@ export function BookingDetail({
   viewer: "admin" | "doctor" | "staff";
   /** Links to the patient's photos. Only passed for the doctor. */
   photos?: string[];
+  /** Whether there is a prescription. Never passed for clinic staff. */
+  rx?: { draft: boolean; sent: Rx | null } | null;
 }) {
   const tz = doctor.timezone;
   const live = b.status === "confirmed" || b.status === "completed";
@@ -140,6 +145,26 @@ export function BookingDetail({
           </Section>
         )}
 
+        {viewer === "doctor" && rx && (live || rx.sent) && (
+          <Section
+            title="Prescription"
+            sub={rx.sent ? `Sent ${formatInTimeZone(new Date(rx.sent.sent_at!), tz, "d MMM, h:mm a")}.` : rx.draft ? "You have a draft. The patient can't see it yet." : "Add medicines with clear instructions, sign it and send it to the patient."}
+            action={<Link href={`/doctor/bookings/${b.id}/prescription`} className={rx.sent ? "btn-outline" : "btn-primary"}>{rx.sent ? "Open prescription" : rx.draft ? "Continue prescription" : "Write prescription"}</Link>}
+          >
+            {null}
+          </Section>
+        )}
+        {viewer === "admin" && rx?.sent && (
+          <Section title="Prescription" sub={`Signed by the doctor ${formatInTimeZone(new Date(rx.sent.sent_at!), tz, "d MMM yyyy, h:mm a")}. Diagnosis: ${rx.sent.content.diagnosis}`}>
+            <div className="-mx-5"><PrescriptionView content={rx.sent.content} start={startDate(rx.sent.sent_at!, tz)} /></div>
+          </Section>
+        )}
+        {viewer !== "staff" && b.prescription && (
+          <Section title="Earlier prescription note" sub="Typed before prescriptions could be sent. The patient has not seen it.">
+            <p className="whitespace-pre-wrap font-mono text-sm">{b.prescription}</p>
+          </Section>
+        )}
+
         {live && viewer !== "staff" && (
           <Section title="Clinical notes" sub="Visible only to the doctor and the platform admin.">
             <ActionForm action={saveNotes} className="space-y-4">
@@ -147,10 +172,6 @@ export function BookingDetail({
               <div>
                 <label className="label">Notes</label>
                 <textarea name="doctor_notes" rows={5} className="input" defaultValue={b.doctor_notes} placeholder="History, findings, advice…" />
-              </div>
-              <div>
-                <label className="label">Prescription</label>
-                <textarea name="prescription" rows={4} className="input font-mono" defaultValue={b.prescription} placeholder="Rx…" />
               </div>
               <Submit>Save notes</Submit>
             </ActionForm>

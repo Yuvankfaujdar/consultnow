@@ -9,7 +9,7 @@ import type { Booking } from "@/lib/types";
 type Row = Pick<
   Booking,
   "id" | "starts_at" | "minutes" | "patient_name" | "patient_phone" | "type_name" | "status" | "refund_status" | "doctor_share_paise" | "doctor_notes" | "prescription"
->;
+> & { prescriptions?: { status: string }[] };
 
 const RANGES = { week: "This week", month: "This month", all: "All" } as const;
 
@@ -31,7 +31,7 @@ export default async function DoctorPast({ searchParams }: { searchParams: Promi
   const now = new Date();
   let q = db()
     .from("bookings")
-    .select("id, starts_at, minutes, patient_name, patient_phone, type_name, status, refund_status, doctor_share_paise, doctor_notes, prescription")
+    .select("id, starts_at, minutes, patient_name, patient_phone, type_name, status, refund_status, doctor_share_paise, doctor_notes, prescription, prescriptions(status)")
     .eq("doctor_id", v.doctorId)
     .in("status", ["confirmed", "completed", "cancelled"])
     .lt("starts_at", now.toISOString())
@@ -81,6 +81,7 @@ export default async function DoctorPast({ searchParams }: { searchParams: Promi
                 {rows.map((r) => {
                   const s = statusOf(r);
                   const hasNotes = Boolean(r.doctor_notes || r.prescription);
+                  const rxSent = r.prescriptions?.some((x) => x.status === "sent");
                   return (
                     <tr key={r.id}>
                       <td className="whitespace-nowrap">
@@ -103,8 +104,8 @@ export default async function DoctorPast({ searchParams }: { searchParams: Promi
                           {r.status === "cancelled" ? (
                             <span className="text-slate-400">—</span>
                           ) : (
-                            <Link href={`/doctor/bookings/${r.id}`} className={`text-[13px] font-semibold ${hasNotes ? "text-brand-600" : "text-[#9A3412]"}`}>
-                              {r.prescription ? "Rx added" : hasNotes ? "Notes" : "Add notes"}
+                            <Link href={`/doctor/bookings/${r.id}`} className={`text-[13px] font-semibold ${hasNotes || rxSent ? "text-brand-600" : "text-[#9A3412]"}`}>
+                              {rxSent ? "Prescription sent" : hasNotes ? "Notes" : "Add notes"}
                             </Link>
                           )}
                         </td>

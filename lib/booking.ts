@@ -143,7 +143,7 @@ export const bookingInput = z.object({
     fullName: z.string().trim().min(2, "Enter the patient's full name").max(120),
     email: z.string().trim().toLowerCase().email("Enter a valid email"),
     phone: z.string().trim().regex(/^\+?[0-9 \-]{8,16}$/, "Enter a valid phone number"),
-    age: z.number().int().min(0).max(130).optional(),
+    age: z.number({ message: "Enter the patient's age" }).int().min(0).max(130),
     gender: z.enum(["female", "male", "other", "undisclosed"]).optional(),
   }),
   reason: z.string().trim().max(1000).default(""),

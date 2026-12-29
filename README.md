@@ -4,7 +4,7 @@ An online consultation platform you can offer to individual doctors.
 
 - **Patients** open a doctor's page (`/d/dr-asha-rao`), choose a consultation and a time, enter their details and pay by UPI, card or net banking. They get a Google Calendar invite with a Google Meet link by email, plus a booking page with a "Join" button.
 - **You (the admin)** add doctors and set each one's pricing, weekly hours, time off and your commission. You see every consultation and payment, and you can release payouts or cancel and refund.
-- **Doctors** sign in to see upcoming consultations, join calls and write notes or prescriptions. When you turn on "can edit pricing and hours", they also manage their own pricing and hours.
+- **Doctors** sign in to see upcoming consultations, join calls, write notes, and sign and send prescriptions. When you turn on "can edit pricing and hours", they also manage their own pricing and hours.
 
 ## How the money moves
 
@@ -88,6 +88,8 @@ For Google, also add `http://localhost:3000/api/google/callback` as a redirect U
 | `lib/razorpay.ts`, `lib/google.ts` | Razorpay and Google integrations |
 | `app/d/[slug]` | Doctor's public booking page |
 | `app/b/[token]` | Patient's booking status page (private link) |
+| `app/b/[token]/prescription` | Patient's prescription and its PDF (asks for the last 4 digits of their number) |
+| `lib/prescription.ts` | What a prescription must contain and the sentences patients read (unit tested) |
 | `app/admin` | Admin panel |
 | `app/doctor` | Doctor panel |
 | `app/api` | Slots, booking, payment verification, webhook, Google connect, cron |
@@ -96,7 +98,8 @@ For Google, also add `http://localhost:3000/api/google/callback` as a redirect U
 
 - Every database table has row-level security on with no public policies. The browser never queries the database directly; all reads and writes go through the server, which checks who is asking first. Commission, payout and patient data are never exposed to the public API.
 - Payments are confirmed only after checking Razorpay's signature **and** fetching the payment from Razorpay to compare the order and amount. The webhook is signature-checked and de-duplicated.
-- Clinical notes are kept out of emails and calendar invites.
+- Clinical notes and prescriptions are kept out of emails and calendar invites.
+- A sent prescription is locked by the database. A correction is a new one that replaces it, and the old one is kept. Clinic staff can't open prescriptions from their login.
 - The booking endpoint is rate-limited per IP and per email, and one contact can hold at most two unpaid slots per doctor. If bots become a problem, add a captcha such as Cloudflare Turnstile.
 - Every money step (confirming a payment, transferring the doctor's share, releasing it, refunding) claims the booking row atomically, so the browser callback, the webhook and the daily job can never act twice. Before retrying, they check Razorpay for a transfer or refund that already went through.
 - The daily job also reconciles: if a patient paid but both the browser callback and the webhook were missed, it finds the payment on the Razorpay order and confirms or refunds the booking.

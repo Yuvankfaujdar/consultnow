@@ -494,9 +494,9 @@ export async function saveNotes(_: ActionResult, fd: FormData): Promise<ActionRe
   return run(async () => {
     const { b, viewer } = await loadBookingFor(fd, true);
     must(
-      await db().from("bookings").update({ doctor_notes: s(fd, "doctor_notes"), prescription: s(fd, "prescription") }).eq("id", b.id),
+      await db().from("bookings").update({ doctor_notes: s(fd, "doctor_notes") }).eq("id", b.id),
     );
-    track("Notes Saved", viewer.userId, { doctor_id: b.doctor_id, has_prescription: Boolean(s(fd, "prescription")) });
+    track("Notes Saved", viewer.userId, { doctor_id: b.doctor_id });
     revalidateBooking(b.id);
     return "Notes saved";
   });
