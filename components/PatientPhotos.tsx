@@ -36,7 +36,7 @@ async function toJpeg(file: File): Promise<Blob> {
   }
 }
 
-export function PatientPhotos({ photos, onChange, disabled }: { photos: PatientPhoto[]; onChange: (p: PatientPhoto[]) => void; disabled?: boolean }) {
+export function PatientPhotos({ photos, onChange, disabled, max = MAX_PHOTOS }: { photos: PatientPhoto[]; onChange: (p: PatientPhoto[]) => void; disabled?: boolean; max?: number }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState("");
   const [reading, setReading] = useState(false);
@@ -46,7 +46,7 @@ export function PatientPhotos({ photos, onChange, disabled }: { photos: PatientP
     const picked = Array.from(list ?? []);
     if (fileRef.current) fileRef.current.value = "";
     if (!picked.length) return;
-    const room = MAX_PHOTOS - photos.length;
+    const room = max - photos.length;
     setError("");
     setReading(true);
     const added: PatientPhoto[] = [];
@@ -62,7 +62,7 @@ export function PatientPhotos({ photos, onChange, disabled }: { photos: PatientP
     setReading(false);
     if (added.length) onChange([...photos, ...added]);
     if (unreadable) setError(unreadable === 1 ? "One photo couldn't be read. Try a JPG or PNG." : `${unreadable} photos couldn't be read. Try JPG or PNG.`);
-    else if (picked.length > room) setError(`You can add up to ${MAX_PHOTOS} photos, so only the first ${room} ${room === 1 ? "was" : "were"} added.`);
+    else if (picked.length > room) setError(`You can add up to ${max}${max < MAX_PHOTOS ? " more" : ""} photo${max === 1 ? "" : "s"}, so only the first ${room} ${room === 1 ? "was" : "were"} added.`);
   }
 
   function remove(p: PatientPhoto) {
@@ -74,7 +74,7 @@ export function PatientPhotos({ photos, onChange, disabled }: { photos: PatientP
   const empty = photos.length === 0;
   return (
     <div>
-      <div className="label">Photos of the area <span className="font-normal text-slate-500">(optional, up to {MAX_PHOTOS})</span></div>
+      <div className="label">Photos of the area <span className="font-normal text-slate-500">(optional, up to {max}{max < MAX_PHOTOS ? " more" : ""})</span></div>
       <div className="grid grid-cols-5 gap-2">
         {photos.map((p, i) => (
           <button key={p.id} type="button" disabled={locked} onClick={() => remove(p)} aria-label={`Remove photo ${i + 1}`} className="relative aspect-square overflow-hidden rounded-xl bg-slate-100">
@@ -85,7 +85,7 @@ export function PatientPhotos({ photos, onChange, disabled }: { photos: PatientP
             </span>
           </button>
         ))}
-        {photos.length < MAX_PHOTOS && (
+        {photos.length < max && (
           <button
             type="button"
             disabled={locked}

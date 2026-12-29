@@ -5,6 +5,7 @@ import { db, must } from "@/lib/supabase/admin";
 import { addDays, todayIn, zoned } from "@/lib/slots";
 import { assignQueueTokens, bookingUrl, expireStaleHolds } from "@/lib/booking";
 import { formatINR } from "@/lib/money";
+import { canAddPhotos, MAX_PHOTOS } from "@/lib/photo-limits";
 import { QueueBoard, type QueueRow } from "./QueueBoard";
 import type { Booking } from "@/lib/types";
 
@@ -27,7 +28,7 @@ export default async function QueuePage({ searchParams }: { searchParams: Promis
   const rows = must(
     await db()
       .from("bookings")
-      .select("id, access_token, status, starts_at, minutes, patient_name, patient_phone, type_name, reason, meet_link, amount_paise, mode, queue_only, queue_token, visit_status, payment_method, desk_paid_at, hold_expires_at")
+      .select("id, access_token, status, starts_at, minutes, patient_name, patient_phone, type_name, reason, meet_link, amount_paise, mode, queue_only, queue_token, visit_status, payment_method, desk_paid_at, hold_expires_at, ends_at, photo_paths")
       .eq("doctor_id", v.doctorId)
       .in("status", ["pending_payment", "confirmed", "completed"])
       .gte("starts_at", from.toISOString())
@@ -60,6 +61,8 @@ export default async function QueuePage({ searchParams }: { searchParams: Promis
       payUrl: unpaidLink ? bookingUrl(b) : null,
       meet: b.meet_link,
       visit: b.visit_status,
+      photos: b.photo_paths.length,
+      photoUrl: canAddPhotos(b) && b.photo_paths.length < MAX_PHOTOS ? bookingUrl(b) : null,
     };
   });
 

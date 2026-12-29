@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { photoCountLabel } from "@/lib/photo-limits";
 import type { BookingStatus, PayoutStatus } from "@/lib/types";
 
 export function PageHeader({ title, sub, eyebrow, action }: { title: string; sub?: string; eyebrow?: string; action?: React.ReactNode }) {
@@ -56,6 +57,12 @@ const tone: Record<string, string> = {
 
 export function Badge({ children, color = "slate" }: { children: React.ReactNode; color?: keyof typeof tone }) {
   return <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${tone[color]}`}>{children}</span>;
+}
+
+/** Next to a patient's name when they have sent photos. */
+export function PhotoBadge({ count }: { count: number }) {
+  if (!count) return null;
+  return <span className="shrink-0 whitespace-nowrap rounded-full bg-brand-100 px-2 py-0.5 text-[11px] font-semibold text-brand-700">{photoCountLabel(count)}</span>;
 }
 
 const statusMap: Record<BookingStatus, [string, keyof typeof tone]> = {

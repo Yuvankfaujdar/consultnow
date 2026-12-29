@@ -8,10 +8,10 @@ import { doctorDues } from "@/lib/payouts";
 import { todayIn } from "@/lib/slots";
 import { CopyButton } from "@/components/CopyButton";
 import { Icon } from "@/components/icons";
-import { Empty, Notice, PageHeader } from "@/components/ui";
+import { Empty, Notice, PageHeader, PhotoBadge } from "@/components/ui";
 import type { Booking } from "@/lib/types";
 
-type Row = Pick<Booking, "id" | "starts_at" | "ends_at" | "minutes" | "patient_name" | "patient_phone" | "type_name" | "reason" | "meet_link" | "mode">;
+type Row = Pick<Booking, "id" | "starts_at" | "ends_at" | "minutes" | "patient_name" | "patient_phone" | "type_name" | "reason" | "meet_link" | "mode" | "photo_paths">;
 
 function greeting(tz: string) {
   const h = Number(formatInTimeZone(new Date(), tz, "H"));
@@ -36,7 +36,7 @@ export default async function DoctorToday() {
   const rows = must(
     await db()
       .from("bookings")
-      .select("id, starts_at, ends_at, minutes, patient_name, patient_phone, type_name, reason, meet_link, mode")
+      .select("id, starts_at, ends_at, minutes, patient_name, patient_phone, type_name, reason, meet_link, mode, photo_paths")
       .eq("doctor_id", v.doctorId)
       .eq("status", "confirmed")
       .gte("ends_at", nowIso)
@@ -126,7 +126,10 @@ function NextCard({ b, tz, staff }: { b: Row; tz: string; staff: boolean }) {
           {formatInTimeZone(start, tz, "EEE d MMM · h:mm")} – {formatInTimeZone(end, tz, "h:mm a")}
         </span>
       </div>
-      <h2 className="mt-4 text-[26px] font-semibold tracking-[-0.02em]">{b.patient_name}</h2>
+      <div className="mt-4 flex flex-wrap items-center gap-2.5">
+        <h2 className="text-[26px] font-semibold tracking-[-0.02em]">{b.patient_name}</h2>
+        <PhotoBadge count={b.photo_paths.length} />
+      </div>
       <p className="mt-1 text-[15px] text-white/80">
         {b.type_name} · {b.minutes} min{staff ? ` · ${b.patient_phone}` : ""}
       </p>
@@ -166,7 +169,10 @@ function List({ title, rows, tz, staff, showDay }: { title: string; rows: Row[];
               <div className="font-semibold">{formatInTimeZone(new Date(r.starts_at), tz, "h:mm a")}</div>
             </div>
             <div className="min-w-0 flex-1">
-              <div className="truncate font-medium">{r.patient_name}</div>
+              <div className="flex items-center gap-1.5">
+                <span className="truncate font-medium">{r.patient_name}</span>
+                <PhotoBadge count={r.photo_paths.length} />
+              </div>
               <div className="truncate text-[13px] text-slate-500">
                 {r.type_name} · {r.minutes} min{staff ? ` · ${r.patient_phone}` : r.reason ? ` · ${r.reason}` : ""}
               </div>

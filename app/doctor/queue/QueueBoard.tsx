@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { markDeskPaid, setVisitStatus } from "./actions";
+import { PhotoBadge } from "@/components/ui";
+import { askForPhotosText, whatsappLink } from "@/lib/whatsapp";
 import type { VisitStatus } from "@/lib/types";
 
 export type QueueRow = {
@@ -21,6 +23,10 @@ export type QueueRow = {
   payUrl: string | null;
   meet: string | null;
   visit: VisitStatus;
+  /** How many photos the patient sent. */
+  photos: number;
+  /** The patient's page, while they can still add photos there. */
+  photoUrl: string | null;
 };
 
 type Filter = "All" | "In clinic" | "Video";
@@ -77,7 +83,10 @@ export function QueueBoard({ rows, isToday }: { rows: QueueRow[]; isToday: boole
           <div className="mt-2.5 flex items-center gap-3">
             <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white/15 text-[17px] font-bold">{now.token ?? "–"}</span>
             <div className="min-w-0 flex-1">
-              <div className="truncate text-base font-semibold">{now.name}</div>
+              <div className="flex items-center gap-1.5">
+                <span className="truncate text-base font-semibold">{now.name}</span>
+                <PhotoBadge count={now.photos} />
+              </div>
               <div className="truncate text-[13px] text-white/85">{[now.reason, now.pay].filter(Boolean).join(" · ")}</div>
             </div>
             {now.video && now.meet && (
@@ -148,11 +157,7 @@ function Row({ r, busy, move, markPaid }: { r: QueueRow; busy: boolean; move: (i
   if (r.visit === "waiting") more.push({ label: "Not arrived yet", act: () => move(r.id, "booked") });
   if (r.visit === "no_show") more.push({ label: "Arrived after all", act: () => move(r.id, "waiting") });
   if (r.visit === "done") more.push({ label: "Call in again", act: () => move(r.id, "with_doctor") });
-  const raw = r.phone.replace(/\D/g, "");
-  const digits = raw.length === 10 ? `91${raw}` : raw;
-  const wa = r.payUrl
-    ? `https://wa.me/${digits}?text=${encodeURIComponent(`Hello ${r.name}, please pay for your video consultation here: ${r.payUrl}`)}`
-    : null;
+  const wa = r.payUrl ? whatsappLink(r.phone, `Hello ${r.name}, please pay for your video consultation here: ${r.payUrl}`) : null;
 
   return (
     <div className={`rounded-2xl border bg-white p-3 ${r.visit === "waiting" ? "border-brand-200" : "border-transparent"} ${finished ? "opacity-80" : ""}`}>
@@ -166,6 +171,7 @@ function Row({ r, busy, move, markPaid }: { r: QueueRow; busy: boolean; move: (i
             <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${r.video ? "bg-[#E6EEFB] text-[#1F4E9E]" : "bg-slate-100 text-slate-700"}`}>
               {r.video ? "Video" : "In clinic"}
             </span>
+            <PhotoBadge count={r.photos} />
           </div>
           <div className="mt-0.5 text-xs leading-snug text-slate-600">
             {[r.time, r.reason || r.type, r.pay, r.visit === "waiting" ? "Arrived" : ""].filter(Boolean).join(" · ")}
@@ -190,6 +196,11 @@ function Row({ r, busy, move, markPaid }: { r: QueueRow; busy: boolean; move: (i
                   {m.label}
                 </button>
               ))}
+              {r.photoUrl && (
+                <a href={whatsappLink(r.phone, askForPhotosText(r.name, r.photoUrl))} target="_blank" rel="noreferrer"
+                  onClick={(e) => { (e.currentTarget.closest("details") as HTMLDetailsElement).open = false; }}
+                  className="block px-3.5 py-2.5 text-sm hover:bg-slate-50">Ask for photos on WhatsApp</a>
+              )}
               <a href={`tel:${r.phone}`} className="block px-3.5 py-2.5 text-sm hover:bg-slate-50">Call {r.phone}</a>
             </div>
           </details>
